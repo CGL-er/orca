@@ -1,4 +1,4 @@
-import { parseCodexProviderModelId } from '../codex-custom-provider'
+import { parseCustomProviderModelId } from '../codex-custom-provider'
 
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
@@ -29,11 +29,11 @@ export function labelFromModelId(id: string): string {
 
 /** Names a model the agent did not list (a chat's own or saved model) like that agent's listed rows, keeping its date so a pinned snapshot stays distinct from the listed model. */
 export function unlistedModelLabel(agent: string, modelId: string): string {
-  if (agent === 'codex') {
+  if (agent === 'codex' || agent === 'pi') {
     try {
-      const custom = parseCodexProviderModelId(modelId)
+      const custom = parseCustomProviderModelId(modelId)
       if (custom) {
-        return `${custom.providerId} → ${custom.modelId}`
+        return custom.modelId
       }
     } catch {
       return 'Invalid provider model'

@@ -89,6 +89,7 @@ export async function installOnJournal(
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    resolveAgentCustomProviders: deps.resolveAgentCustomProviders,
     ...(deps.resolveCodexCustomProviders
       ? { resolveCodexCustomProviders: deps.resolveCodexCustomProviders }
       : {}),

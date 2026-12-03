@@ -1,4 +1,5 @@
 import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import { customPiModels } from '../../../pi/rpc/launch/pi-custom-provider'
 import { customCodexModels } from '../../../codex/structured/launch/codex-custom-provider-routing'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
@@ -26,7 +27,11 @@ export const IN_PROCESS_OPTIONS_READER: StructuredAgentSessionOptionsReader = {
 export async function readStructuredAgentSessionOptionsAtRest(
   deps: Pick<
     StructuredAgentSessionHostDeps,
-    'store' | 'agents' | 'modelCatalog' | 'resolveCodexCustomProviders'
+    | 'store'
+    | 'agents'
+    | 'modelCatalog'
+    | 'resolveCodexCustomProviders'
+    | 'resolveAgentCustomProviders'
   >,
   sessionId: string,
   reader: StructuredAgentSessionOptionsReader,
@@ -103,7 +108,11 @@ export async function readStructuredAgentSessionOptionsAtRest(
       ? (listed ?? []).map((row) => ({ ...row, isDefault: false }))
       : (listed ?? [])
   const customModels =
-    record.provider === 'codex' ? customCodexModels(deps.resolveCodexCustomProviders?.()) : []
+    record.provider === 'pi'
+      ? customPiModels(deps.resolveAgentCustomProviders?.())
+      : record.provider === 'codex'
+        ? customCodexModels(deps.resolveCodexCustomProviders?.())
+        : []
   const models = [
     ...baseModels.filter((row) => !customModels.some((custom) => custom.id === row.id)),
     ...customModels

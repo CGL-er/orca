@@ -19,6 +19,7 @@ import type {
   AgentSessionOptionsResult,
   AgentSessionAcceptedInputSources
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { customPiModels } from '../../../pi/rpc/launch/pi-custom-provider'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
@@ -242,6 +243,15 @@ export async function readStructuredAgentSessionOptions(
     if (projected?.options.serviceTier !== undefined) {
       current.serviceTier = projected.options.serviceTier
     }
+  }
+  if (agent === 'pi') {
+    const custom = customPiModels(context.deps.resolveAgentCustomProviders?.())
+    options.models = [
+      ...options.models.filter(
+        (row) => !row.id.startsWith('orca-') && !custom.some((model) => model.id === row.id)
+      ),
+      ...custom
+    ]
   }
   return {
     ...options,

@@ -1,38 +1,23 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-
-const ProviderId = lazyZodSchema(() => z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/))
-const ModelId = lazyZodSchema(() => z.string().trim().min(1).max(256))
+import {
+  CustomProviderId,
+  CustomProviderModelId,
+  CustomProviderName,
+  CustomProviderBaseUrl,
+  CustomProviderEnvKey,
+  CustomProviderModels
+} from './custom-provider-fields'
 
 export const CodexCustomProviderSchema = lazyZodSchema(() =>
   z
     .strictObject({
-      id: ProviderId,
+      id: CustomProviderId,
       harness: z.literal('codex'),
-      name: z.string().trim().min(1).max(100),
-      baseUrl: z
-        .string()
-        .max(2048)
-        .refine((value) => {
-          try {
-            const url = new URL(value)
-            return (
-              (url.protocol === 'https:' || url.protocol === 'http:') &&
-              !url.username &&
-              !url.password &&
-              !url.search &&
-              !url.hash
-            )
-          } catch {
-            return false
-          }
-        }, 'Enter an HTTP or HTTPS URL without credentials, query, or fragment'),
-      envKey: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
-      models: z
-        .array(ModelId)
-        .min(1)
-        .max(100)
-        .refine((models) => new Set(models).size === models.length)
+      name: CustomProviderName,
+      baseUrl: CustomProviderBaseUrl,
+      envKey: CustomProviderEnvKey,
+      models: CustomProviderModels
     })
     .refine(
       (provider) =>
@@ -57,6 +42,40 @@ export const CodexCustomProvidersSchema = lazyZodSchema(() =>
 )
 
 const PREFIX = 'orca-provider:'
+const AGENT_PREFIX = 'orca-agent-provider:'
+
+export function isCustomProviderModelId(value: string): boolean {
+  return isCodexProviderModelId(value) || value.startsWith(AGENT_PREFIX)
+}
+
+export function customProviderMatchesAgent(value: string, agent: string): boolean {
+  try {
+    const selection = parseCustomProviderModelId(value)
+    return (
+      selection === null || (selection.agent === agent && (agent === 'codex' || agent === 'pi'))
+    )
+  } catch {
+    return false
+  }
+}
+
+export function customProviderModelId(agent: string, id: string, revision: string, model: string) {
+  return `${AGENT_PREFIX + agent}:${codexProviderModelId(id, revision, model).slice(PREFIX.length)}`
+}
+
+export function parseCustomProviderModelId(value: string) {
+  if (value.startsWith(AGENT_PREFIX)) {
+    const start = AGENT_PREFIX.length
+    const end = value.indexOf(':', start)
+    const selection = parseCodexProviderModelId(PREFIX + value.slice(end + 1))
+    if (end <= start || !selection) {
+      throw new Error('Invalid custom provider model selection')
+    }
+    return { ...selection, agent: value.slice(start, end) }
+  }
+  const selection = parseCodexProviderModelId(value)
+  return selection ? { ...selection, agent: 'codex' } : null
+}
 
 export function validatedCodexProviderUpdate(updates: {
   codexCustomProviders?: CodexCustomProvider[]
@@ -78,7 +97,7 @@ export function codexProviderModelId(
   if (!/^[a-f0-9]{64}$/.test(revision)) {
     throw new Error('Invalid provider revision')
   }
-  return `${PREFIX}${encodeURIComponent(ProviderId.parse(providerId))}:${revision}:${encodeURIComponent(ModelId.parse(modelId))}`
+  return `${PREFIX}${encodeURIComponent(CustomProviderId.parse(providerId))}:${revision}:${encodeURIComponent(CustomProviderModelId.parse(modelId))}`
 }
 
 export function parseCodexProviderModelId(
@@ -93,9 +112,9 @@ export function parseCodexProviderModelId(
   }
   try {
     return {
-      providerId: ProviderId.parse(decodeURIComponent(parts[0] ?? '')),
+      providerId: CustomProviderId.parse(decodeURIComponent(parts[0] ?? '')),
       revision: parts[1] ?? '',
-      modelId: ModelId.parse(decodeURIComponent(parts[2] ?? ''))
+      modelId: CustomProviderModelId.parse(decodeURIComponent(parts[2] ?? ''))
     }
   } catch {
     throw new Error('Invalid custom provider model selection')

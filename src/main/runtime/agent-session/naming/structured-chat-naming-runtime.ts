@@ -1,4 +1,4 @@
-import { isCodexProviderModelId } from '../../../../shared/agent-session/options/codex-custom-provider'
+import { isCustomProviderModelId } from '../../../../shared/agent-session/options/codex-custom-provider'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
@@ -55,11 +55,7 @@ export function structuredChatNamingDeps(
     },
     workerTaskTitle: runtime.workerTaskTitle,
     generate: async (record, firstPrompt, shouldExecute) => {
-      if (
-        record.provider === 'codex' &&
-        record.options?.model &&
-        isCodexProviderModelId(record.options.model)
-      ) {
+      if (record.options?.model && isCustomProviderModelId(record.options.model)) {
         return null
       }
       // Unsupported execution contexts keep the seed regardless of native naming settings.

@@ -18,7 +18,10 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
-import { parseCodexProviderModelId } from '../../../../shared/agent-session/options/codex-custom-provider'
+import {
+  customProviderMatchesAgent,
+  parseCustomProviderModelId
+} from '../../../../shared/agent-session/options/codex-custom-provider'
 
 function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
@@ -26,6 +29,9 @@ function acceptsOptionPick(
   key: string,
   value: string
 ): boolean {
+  if (key === 'model' && !customProviderMatchesAgent(value, provider)) {
+    return false
+  }
   const definition = agents.definition(provider)
   return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
     ? definition !== null &&
@@ -77,18 +83,22 @@ export async function recordStructuredAgentSessionOptionIntent(
     }
   }
   if (
-    record.provider === 'codex' &&
+    (record.provider === 'codex' || record.provider === 'pi') &&
     input.key === 'model' &&
     record.providerHandleChain.length > 0
   ) {
     try {
-      const current = record.options?.model ? parseCodexProviderModelId(record.options.model) : null
-      const next = parseCodexProviderModelId(input.value)
+      const current = record.options?.model
+        ? parseCustomProviderModelId(record.options.model)
+        : null
+      const next = parseCustomProviderModelId(input.value)
       if (
         (current?.providerId ?? null) !== (next?.providerId ?? null) ||
-        (current?.revision ?? null) !== (next?.revision ?? null)
+        (current?.revision ?? null) !== (next?.revision ?? null) ||
+        (current?.agent ?? null) !== (next?.agent ?? null) ||
+        (record.provider === 'pi' && (current || next) && input.value !== record.options?.model)
       ) {
-        throw new Error('Changing the Codex provider requires a new chat')
+        throw new Error('Changing the provider requires a new chat')
       }
     } catch {
       return {
@@ -96,7 +106,7 @@ export async function recordStructuredAgentSessionOptionIntent(
         refusal: refuse(
           'agent_session_operation_invalid',
           { reason: 'optionRejected' },
-          'Changing the Codex provider requires a new chat'
+          'Changing the provider requires a new chat'
         )
       }
     }

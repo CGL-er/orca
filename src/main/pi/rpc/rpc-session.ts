@@ -1,3 +1,4 @@
+import { isCustomProviderModelId } from '../../../shared/agent-session/options/codex-custom-provider'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
@@ -14,7 +15,11 @@ import { PiRpcTurns } from './rpc-turns'
 import { PiRpcJoinedTurns } from './rpc-joined-turns'
 import { PI_RPC_PEER_OPTIONS } from './prompts/rpc-prompt'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
-import { PiRpcOptionObservations, type PiRpcOptionWrite } from './options/rpc-options'
+import {
+  applyPiRpcSessionOption,
+  PiRpcOptionObservations,
+  type PiRpcOptionWrite
+} from './options/rpc-options'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -54,6 +59,27 @@ export class PiRpcSession {
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
+
+  setOption(key: string, value: string, signal?: AbortSignal) {
+    if (key === 'model' && (this.customProvider || isCustomProviderModelId(value))) {
+      if (this.customProvider?.model !== value) {
+        throw new Error('Changing the Pi provider model requires a new chat')
+      }
+      return Promise.resolve({ model: value })
+    }
+    return applyPiRpcSessionOption(
+      this.connection,
+      this.selected,
+      key,
+      value,
+      { signal },
+      this.optionProof
+    )
+  }
+
+  get customProvider() {
+    return this.resolvedLaunch.customProvider
+  }
 
   get shrinksImages(): boolean {
     return this.resolvedLaunch.shrinksImages === true

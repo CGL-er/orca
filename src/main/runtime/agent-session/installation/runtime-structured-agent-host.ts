@@ -61,6 +61,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         resolveStructuredAgentCommandAsync('codex', this.requireStore().getSettings(), options),
       resolveLaunchArgs: (agent) =>
         structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
+      resolveAgentCustomProviders: () =>
+        this.requireStore().getSettings().agentCustomProviders ?? [],
       resolveCodexCustomProviders: () =>
         this.requireStore().getSettings().codexCustomProviders ?? [],
       resolveShellEnvironmentPolicy: () =>

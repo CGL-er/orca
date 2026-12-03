@@ -1,4 +1,4 @@
-import { isCodexProviderModelId } from '../../../../../../shared/agent-session/options/codex-custom-provider'
+import { isCustomProviderModelId } from '../../../../../../shared/agent-session/options/codex-custom-provider'
 import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import { refuseAgentTabLaunch } from './launch-agent-tab-refusal'
 
@@ -7,20 +7,12 @@ export function refuseCustomCodexLaunch(
   notify: () => void,
   notifyFailure: boolean
 ) {
-  return refuseAgentTabLaunch(
-    args,
-    'Custom Codex providers require native chat.',
-    notify,
-    notifyFailure
-  )
+  return refuseAgentTabLaunch(args, 'Custom providers require native chat.', notify, notifyFailure)
 }
 
 export function hasCustomCodexLaunch(args: LaunchAgentInNewTabArgs): boolean {
-  return (
-    args.agent === 'codex' &&
-    [args.chatSessionOptions?.model, args.sessionOptions?.model].some(
-      (model) => typeof model === 'string' && isCodexProviderModelId(model)
-    )
+  return [args.chatSessionOptions?.model, args.sessionOptions?.model].some(
+    (model) => typeof model === 'string' && isCustomProviderModelId(model)
   )
 }
 

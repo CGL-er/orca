@@ -32,8 +32,9 @@ import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventor
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { structuredLaunchTerminalFromOutcome } from './structured-launch-terminal-outcome'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { AgentCustomProvidersSchema } from '../../../../../shared/agent-session/options/agent-custom-provider'
 import {
-  isCodexProviderModelId,
+  isCustomProviderModelId,
   CodexCustomProvidersSchema
 } from '../../../../../shared/agent-session/options/codex-custom-provider'
 
@@ -274,26 +275,19 @@ export function beginHostAdmittedStructuredLaunch(args: {
         plan.chatLaunchOptions?.model ??
         plan.launchOptions?.model ??
         (admission.kind === 'admitted' ? admission.seedOptions?.model : undefined)
-      if (
-        paired &&
-        plan.agent === 'codex' &&
-        selectedModel &&
-        isCodexProviderModelId(selectedModel)
-      ) {
-        const supported = await callRuntimeRpc<{ settings?: { codexCustomProviders?: unknown } }>(
-          args.target,
-          'settings.get',
-          undefined,
-          { timeoutMs: 15000 }
-        )
-          .then(
-            (reply) =>
-              CodexCustomProvidersSchema.safeParse(reply.settings?.codexCustomProviders).success
+      if (paired && selectedModel && isCustomProviderModelId(selectedModel)) {
+        const supported = await callRuntimeRpc<{
+          settings?: { codexCustomProviders?: unknown; agentCustomProviders?: unknown }
+        }>(args.target, 'settings.get', undefined, { timeoutMs: 15000 })
+          .then((reply) =>
+            plan.agent === 'codex'
+              ? CodexCustomProvidersSchema.safeParse(reply.settings?.codexCustomProviders).success
+              : AgentCustomProvidersSchema.safeParse(reply.settings?.agentCustomProviders).success
           )
           .catch(() => false)
         if (!supported) {
           return failBeforeSurface(
-            new Error('The execution host does not support custom Codex providers'),
+            new Error('The execution host does not support the selected custom provider'),
             'Update the execution host to use this provider.',
             true
           )

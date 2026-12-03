@@ -1,3 +1,4 @@
+import { customProviderMatchesAgent } from '../../../../shared/agent-session/options/codex-custom-provider'
 import type { StructuredAgentSessionCreateOptions } from './structured-agent-session-create-options'
 import { settleOpeningThenRegister } from './structured-agent-session-opening-withdrawal'
 import {
@@ -68,7 +69,11 @@ export async function foundConversation(
   const { store } = deps
   const sessionId = params.envelope.sessionId
   const prior = store.getRecord(sessionId)
-  if (params.envelope.expectedRuntimeFence !== null || params.agent !== params.provider) {
+  if (
+    params.envelope.expectedRuntimeFence !== null ||
+    params.agent !== params.provider ||
+    (params.options?.model && !customProviderMatchesAgent(params.options.model, params.agent))
+  ) {
     return {
       ok: false,
       refusal: refuse(

@@ -3,6 +3,13 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
@@ -17,11 +24,17 @@ import {
   CodexCustomProviderSchema,
   type CodexCustomProvider
 } from '../../../../../../shared/agent-session/options/codex-custom-provider'
+import {
+  AgentCustomProviderSchema,
+  type AgentCustomProvider
+} from '../../../../../../shared/agent-session/options/agent-custom-provider'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../../host-scope/use-host-setting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
+
+type Provider = CodexCustomProvider | AgentCustomProvider
 
 export function CodexProvidersSetting({
   settings,
@@ -45,15 +58,28 @@ export function CodexProvidersSetting({
       { host }
     )
   })
-  const [editing, setEditing] = useState<CodexCustomProvider | 'new' | null>(null)
-  const providers = setting.state === 'ready' ? setting.value : []
+  const agent = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'agentCustomProviders',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: t(
+      'settings.agents.providers.updateFailed',
+      'Could not update providers on {{host}}.',
+      { host }
+    )
+  })
+  const [editing, setEditing] = useState<Provider | 'new' | null>(null)
+  const codexProviders = setting.state === 'ready' ? setting.value : []
+  const piProviders = agent.setting.state === 'ready' ? agent.setting.value : []
+  const providers = [...codexProviders, ...piProviders]
   return (
     <>
       <SettingsGroup
         title={t('settings.agents.providers.title', 'Providers')}
         description={t(
           'settings.agents.providers.description',
-          'Codex providers belong to {{host}}. Credentials are read from that host’s environment.',
+          'Providers belong to {{host}}. Credentials are read from that host’s environment.',
           { host }
         )}
         action={
@@ -79,16 +105,20 @@ export function CodexProvidersSetting({
           <p className="py-3 text-xs text-muted-foreground">
             {t(
               'settings.agents.providers.empty',
-              'No custom providers. Codex uses its existing configuration by default.'
+              'No custom providers. Agents use their existing configuration by default.'
             )}
           </p>
         ) : null}
         {providers.map((provider) => (
           <SettingsRow
-            key={provider.id}
+            key={`${provider.harness}:${provider.id}`}
             label={provider.name}
-            description={t('settings.agents.providers.providerDescription', '{{url}} · Codex', {
-              url: provider.baseUrl
+            description={t('settings.agents.providers.providerDescription', '{{url}} · {{agent}}', {
+              url: provider.baseUrl,
+              agent:
+                provider.harness === 'codex'
+                  ? t('settings.agents.providers.codex', 'Codex')
+                  : t('settings.agents.providers.pi', 'Pi')
             })}
             control={
               <Button variant="outline" size="sm" onClick={() => setEditing(provider)}>
@@ -102,13 +132,18 @@ export function CodexProvidersSetting({
         <CodexProviderDialog
           key={editing === 'new' ? 'new' : editing.id}
           provider={editing === 'new' ? null : editing}
+          supportsPi={agent.setting.state === 'ready'}
           onClose={() => setEditing(null)}
           onSave={async (provider) => {
-            await update([...providers.filter((item) => item.id !== provider.id), provider])
+            await (provider.harness === 'pi'
+              ? agent.update([...piProviders.filter((item) => item.id !== provider.id), provider])
+              : update([...codexProviders.filter((item) => item.id !== provider.id), provider]))
             setEditing(null)
           }}
-          onRemove={async (id) => {
-            await update(providers.filter((item) => item.id !== id))
+          onRemove={async (provider) => {
+            await (provider.harness === 'pi'
+              ? agent.update(piProviders.filter((item) => item.id !== provider.id))
+              : update(codexProviders.filter((item) => item.id !== provider.id)))
             setEditing(null)
           }}
         />
@@ -119,16 +154,22 @@ export function CodexProvidersSetting({
 
 function CodexProviderDialog({
   provider,
+  supportsPi,
   onClose,
   onSave,
   onRemove
 }: {
-  provider: CodexCustomProvider | null
+  provider: Provider | null
+  supportsPi: boolean
   onClose: () => void
-  onSave: (provider: CodexCustomProvider) => Promise<void>
-  onRemove: (id: string) => Promise<void>
+  onSave: (provider: Provider) => Promise<void>
+  onRemove: (provider: Provider) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const [harness, setHarness] = useState(provider?.harness ?? 'codex')
+  const [api, setApi] = useState<string>(
+    provider?.harness === 'pi' ? provider.api : 'openai-completions'
+  )
   const [name, setName] = useState(provider?.name ?? '')
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? '')
   const [envKey, setEnvKey] = useState(provider?.envKey ?? '')
@@ -138,9 +179,9 @@ function CodexProviderDialog({
   const [removing, setRemoving] = useState(false)
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    const parsed = CodexCustomProviderSchema.safeParse({
+    const config = {
       id: provider?.id ?? createNonSecureContextUuid(),
-      harness: 'codex',
+      harness,
       name,
       baseUrl,
       envKey,
@@ -148,7 +189,11 @@ function CodexProviderDialog({
         .split('\n')
         .map((line) => line.trim())
         .filter(Boolean)
-    })
+    }
+    const parsed =
+      harness === 'pi'
+        ? AgentCustomProviderSchema.safeParse({ ...config, api })
+        : CodexCustomProviderSchema.safeParse(config)
     if (!parsed.success) {
       setError(
         t(
@@ -180,11 +225,56 @@ function CodexProviderDialog({
           <DialogDescription>
             {t(
               'settings.agents.providers.dialogDescription',
-              'Codex uses the Responses API. Set the key in the execution host’s environment; enter its variable name here, not the key.'
+              'Set the key in the execution host’s environment; enter its variable name here, not the key.'
             )}
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
+          {supportsPi && !provider ? (
+            <div className="space-y-2">
+              <Label htmlFor="custom-provider-agent">
+                {t('settings.agents.providers.agent', 'Agent')}
+              </Label>
+              <Select
+                value={harness}
+                onValueChange={(value) => setHarness(value === 'pi' ? 'pi' : 'codex')}
+                disabled={pending}
+              >
+                <SelectTrigger id="custom-provider-agent">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="codex">
+                    {t('settings.agents.providers.codex', 'Codex')}
+                  </SelectItem>
+                  <SelectItem value="pi">{t('settings.agents.providers.pi', 'Pi')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+          {harness === 'pi' ? (
+            <div className="space-y-2">
+              <Label htmlFor="custom-provider-api">
+                {t('settings.agents.providers.api', 'API protocol')}
+              </Label>
+              <Select value={api} onValueChange={setApi} disabled={pending}>
+                <SelectTrigger id="custom-provider-api">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="openai-completions">
+                    {t('settings.agents.providers.openaiCompletions', 'OpenAI Chat Completions')}
+                  </SelectItem>
+                  <SelectItem value="openai-responses">
+                    {t('settings.agents.providers.openaiResponses', 'OpenAI Responses')}
+                  </SelectItem>
+                  <SelectItem value="anthropic-messages">
+                    {t('settings.agents.providers.anthropicMessages', 'Anthropic Messages')}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           <div className="space-y-2">
             <Label htmlFor="codex-provider-name">
               {t('settings.agents.providers.name', 'Name')}
@@ -246,7 +336,7 @@ function CodexProviderDialog({
                 onClick={() => {
                   if (removing) {
                     setPending(true)
-                    void onRemove(provider.id).finally(() => setPending(false))
+                    void onRemove(provider).finally(() => setPending(false))
                   } else {
                     setRemoving(true)
                   }
