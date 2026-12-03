@@ -1,4 +1,5 @@
 import type { CodexProviderInvocationDeps } from './codex-provider-session-rename'
+import type { CodexCustomProvider } from '../../../../shared/agent-session/options/codex-custom-provider'
 import type { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -48,6 +49,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   modelProvider?: string
   customModelSelection?: string
   customProviderModels?: string[]
+  customProvider?: CodexCustomProvider
   /** Sealed child environment; envToDelete removes inherited keys. */
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -148,6 +150,7 @@ export type CodexStructuredSessionAdapterDeps = {
 }
 
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+  customProvider?: CodexCustomProvider
   customProviderBinding?: { selection: string; models: readonly string[] }
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind

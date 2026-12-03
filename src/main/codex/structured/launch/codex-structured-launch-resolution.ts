@@ -262,7 +262,8 @@ export function codexStructuredLaunchPart(
           ? {
               modelProvider: custom.modelProvider,
               customModelSelection: selectedModel,
-              customProviderModels: custom.provider.models
+              customProviderModels: custom.provider.models,
+              customProvider: custom.provider
             }
           : {}),
         ...(threadConfig || custom

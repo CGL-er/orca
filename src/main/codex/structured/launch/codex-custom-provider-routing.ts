@@ -83,9 +83,11 @@ export function boundCodexModel(
 export function customProviderBinding(launch: {
   customModelSelection?: string
   customProviderModels?: string[]
+  customProvider?: CodexCustomProvider
 }) {
   return launch.customModelSelection && launch.customProviderModels
     ? {
+        ...(launch.customProvider ? { customProvider: launch.customProvider } : {}),
         customProviderBinding: {
           selection: launch.customModelSelection,
           models: launch.customProviderModels

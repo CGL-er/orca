@@ -2,7 +2,7 @@ import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/age
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
-import { boundCodexModel } from '../launch/codex-custom-provider-routing'
+import { boundCodexModel, customCodexModels } from '../launch/codex-custom-provider-routing'
 import { AgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { codexFastServiceTier } from './codex-structured-service-tier'
 import { codexServiceTierForFastMode } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -63,7 +63,15 @@ export async function readLiveCodexSessionOptions(
   session: CodexSession,
   _timeoutMs: number | undefined
 ): Promise<StructuredAgentSessionLiveOptions> {
-  return composeLiveCodexCatalog(session, codexSessionCapabilities(session))
+  const listing = codexSessionCapabilities(session)
+  const custom = session.customProvider ? customCodexModels([session.customProvider]) : []
+  return composeLiveCodexCatalog(session, {
+    ...listing,
+    models: [
+      ...listing.models.filter((row) => !custom.some((model) => model.id === row.id)),
+      ...custom
+    ]
+  })
 }
 
 export async function applyCodexStructuredSessionOption(
