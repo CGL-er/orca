@@ -589,6 +589,27 @@
       "agentActions": "{{agent}} 操作",
       "newAgentsTitle": "新智能体",
       "defaultSurfaceServerDescription": "{{host}} 自行启动的智能体（例如通过其 CLI 或编排工作者启动）所用的默认设置。你从这台电脑打开的智能体遵循“这台电脑”的选择",
+      "providers": {
+        "updateFailed": "无法更新 {{host}} 上的供应商。",
+        "title": "供应商",
+        "description": "Codex 供应商属于 {{host}}。凭据从该主机的环境中读取。",
+        "add": "添加供应商",
+        "unsupported": "请更新此主机上的 Orca 以管理供应商。",
+        "empty": "没有自定义供应商。Codex 默认使用现有配置。",
+        "providerDescription": "{{url}} · Codex",
+        "edit": "编辑",
+        "invalid": "请输入名称、不含凭据的 HTTP 或 HTTPS URL、环境变量名，以及至少一个不重复的模型 ID。",
+        "editTitle": "编辑供应商",
+        "addTitle": "添加供应商",
+        "dialogDescription": "Codex 使用 Responses API。请在执行主机的环境中设置密钥，在此输入变量名，而非密钥本身。",
+        "name": "名称",
+        "url": "基础 URL",
+        "env": "凭据环境变量",
+        "models": "模型 ID，每行一个",
+        "confirmRemove": "确认移除",
+        "remove": "移除",
+        "save": "保存"
+      },
       "hideAgentDetails": "隐藏 {{agent}} 详情",
       "showAgentDetails": "显示 {{agent}} 详情"
     },
@@ -26296,6 +26317,10 @@
     },
     "messageTime": {
       "yesterday": "昨天 {{time}}"
+    },
+    "provider": {
+      "newChatRequired": "切换供应商将开启新聊天。",
+      "newChat": "新聊天"
     }
   },
   "quitAndStopAllSessions": {

@@ -87,7 +87,9 @@ export function CodexProvidersSetting({
           <SettingsRow
             key={provider.id}
             label={provider.name}
-            description={`${provider.baseUrl} · Codex`}
+            description={t('settings.agents.providers.providerDescription', '{{url}} · Codex', {
+              url: provider.baseUrl
+            })}
             control={
               <Button variant="outline" size="sm" onClick={() => setEditing(provider)}>
                 {t('settings.agents.providers.edit', 'Edit')}
@@ -157,11 +159,7 @@ function CodexProviderDialog({
       return
     }
     setPending(true)
-    try {
-      await onSave(parsed.data)
-    } finally {
-      setPending(false)
-    }
+    await onSave(parsed.data).finally(() => setPending(false))
   }
   return (
     <Dialog
