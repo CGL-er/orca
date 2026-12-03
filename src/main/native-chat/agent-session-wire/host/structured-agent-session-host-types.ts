@@ -270,6 +270,7 @@ export type StructuredAgentSessionHostDeps = {
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
   modelCatalog?: AgentModelCatalogService
+  resolveCodexCustomProviders?: () => unknown
   /** A tool-free run (`toolFreeSession`) launches asking, whatever its chat chose. */
   toolFreeSession?: (sessionId: string) => boolean
   /** The account home a start of this chat would launch under now, read without side effects;
