@@ -75,6 +75,7 @@ export async function prepareCodexRemoteWorkspace(
       execServerUrl: executor.url,
       authBearerToken: executor.token,
       cwd: checked.path,
+      disconnected: executor.disconnected,
       close: executor.close
     }
   } catch (error) {

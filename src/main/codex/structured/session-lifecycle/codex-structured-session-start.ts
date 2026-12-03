@@ -1,3 +1,4 @@
+import { observeRemoteExecutorDisconnect } from '../remote/codex-remote-acquisition'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -209,7 +210,6 @@ export async function openCodexStructuredSession(
         )
       : { turns: [], spawns: [] }
   current()
-  const keptTurns = kept.turns
   const serviceTier = await waitForPromiseWithSignal(
     openedCodexServiceTier(opened, () =>
       readCodexConfiguredLaunchDefaults(connection, deps.requestTimeoutMs, launch.cwd)
@@ -237,7 +237,7 @@ export async function openCodexStructuredSession(
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
+      kept.turns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ),
@@ -270,12 +270,13 @@ export async function openCodexStructuredSession(
   }
   current()
   sessions.set(sessionId, session)
+  observeRemoteExecutorDisconnect(launch.remoteEnvironment, session, deps.logger, sessionId)
   for (const event of attempt.window.drain()) {
     event()
   }
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    keptTurns,
+    kept.turns,
     connection.relay?.endedWork()?.command,
     connection.relay?.openWork()?.command ?? kept.open,
     kept.spawns,

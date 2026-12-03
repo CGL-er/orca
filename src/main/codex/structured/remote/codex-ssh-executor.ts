@@ -7,7 +7,12 @@ import { Ssh2PortForwardProvider } from '../../../ssh/port-forwarding/ssh2-port-
 import { SystemSshPortForwardProvider } from '../../../ssh/port-forwarding/system-ssh-port-forward-provider'
 import type { StartedPortForward } from '../../../ssh/port-forwarding/ssh-port-forward-provider'
 
-export type CodexSshExecutor = { url: string; token: string; close: () => Promise<void> }
+export type CodexSshExecutor = {
+  url: string
+  token: string
+  disconnected: Promise<void>
+  close: () => Promise<void>
+}
 
 export async function startCodexSshExecutor(
   connection: SshConnection,
@@ -50,13 +55,19 @@ export async function startCodexSshExecutor(
     const owned = forward
     let forwardClosing: Promise<void> | undefined
     const closeForward = () => (forwardClosing ??= owned.close())
-    channel.once('close', () => {
-      void closeForward().catch(() => {})
-    })
     let closing: Promise<void> | undefined
+    const disconnected = new Promise<void>((resolve) => {
+      channel.once('close', () => {
+        void closeForward().catch(() => {})
+        if (!closing) {
+          resolve()
+        }
+      })
+    })
     return {
       url: `ws://127.0.0.1:${forward.entry.localPort}`,
       token,
+      disconnected,
       close: () =>
         (closing ??= (async () => {
           channel.end()

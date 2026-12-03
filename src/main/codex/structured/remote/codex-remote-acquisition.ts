@@ -1,5 +1,9 @@
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { CodexStructuredSessionAdapterDeps } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredLaunch,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
 
 export async function prepareCodexAcquisitionRemoteWorkspace(
   input: StructuredAgentSessionAcquireInput,
@@ -28,4 +32,21 @@ export function releaseCodexAcquisitionRemoteWorkspace(
       })
     )
   }
+}
+
+export function observeRemoteExecutorDisconnect(
+  environment: CodexStructuredLaunch['remoteEnvironment'],
+  session: Pick<CodexSession, 'forceCloseUnexpected'>,
+  logger: CodexStructuredSessionAdapterDeps['logger'],
+  sessionId: string
+): void {
+  void environment?.disconnected
+    .then(() => session.forceCloseUnexpected(new Error('Remote Codex executor disconnected')))
+    .catch((error: unknown) =>
+      logger?.warn('remote executor disconnect teardown failed', {
+        scope: 'remote-executor-cleanup',
+        sessionId,
+        error
+      })
+    )
 }
