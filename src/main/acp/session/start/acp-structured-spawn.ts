@@ -23,12 +23,23 @@ import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 type SpawnSlot = {
   lane: AcpStructuredLane | null
   reattaching: boolean
   history: AcpLoadHistory | null
   disposeChildObserver?: () => void
+}
+
+function sharedLaunchAccountKey(launch: AcpStructuredLaunch): string | undefined {
+  const { launchAccount: account } = launch.spec
+  const prepared = launch.preparedAccount
+  const foreign = prepared !== undefined && 'foreign' in prepared
+  const login = prepared && !('foreign' in prepared) ? prepared : undefined
+  return account?.usedBy?.(launch) === false || foreign
+    ? undefined
+    : (login?.key ?? account?.current() ?? undefined)
 }
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
@@ -54,6 +65,7 @@ export async function spawnAcpStructuredConnection(input: {
     launch: AcpStructuredLaunch,
     release?: () => void
   ) => void
+  sharedServers?: AcpSharedServerPool
 }): Promise<{
   connection: AcpStructuredConnection
   relayed: AcpRelayedProcess | null
@@ -73,8 +85,6 @@ export async function spawnAcpStructuredConnection(input: {
     },
     async (releaseWindow, handoff) => {
       const processCwd = await acpProcessCwd(launch)
-      // Keep the last abort check and spawn synchronous when no temp directory is needed.
-      const connect = await acpLaunchConnect(deps, launch, closedBeforeSpawn)
       const { command, args } = launch
       const processLaunch = {
         command,
@@ -97,11 +107,7 @@ export async function spawnAcpStructuredConnection(input: {
           await relayed.managed.close().catch(() => undefined)
         }
         const fullAccess = launchPermission.permission === 'full-access'
-        // The last wait before the synchronous spawn.
-        const spawning = await shared.beforeSpawn(
-          currentAcpLaunchAccount(launch, closedBeforeSpawn)
-        )
-        const connection = shared.connecting(connect)(processLaunch, {
+        const connectionOptions = {
           ...(relayed ? { relayed } : {}),
           clientInfo: acpClientInfo(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
@@ -110,7 +116,7 @@ export async function spawnAcpStructuredConnection(input: {
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
           ...acpRunRequests(launch, input.getSession, input.prompts),
-          onExtensionNotification: (method, params) =>
+          onExtensionNotification: (method: string, params: unknown) =>
             whenLane(() => {
               relayed?.turns.observeSessionUpdate(params)
               if (slot.reattaching) {
@@ -119,14 +125,14 @@ export async function spawnAcpStructuredConnection(input: {
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
             }),
-          onDiagnostic: (message) =>
+          onDiagnostic: (message: string) =>
             deps.logger?.warn('ACP agent protocol diagnostic', {
               scope: 'acp-diagnostic',
               sessionId,
               message
             }),
           // Protocol loss may leave the process alive; stdout EOF alone does not trigger this.
-          onClose: (error) => {
+          onClose: (error: Error) => {
             slot.disposeChildObserver?.()
             const session = input.getSession()
             session?.historyCatchUp?.abort()
@@ -141,7 +147,51 @@ export async function spawnAcpStructuredConnection(input: {
             session?.historyCatchUp?.abort()
             input.onExit(session)
           }
-        })
+        }
+        // The last wait before the spawn.
+        const spawning = await shared.beforeSpawn(
+          currentAcpLaunchAccount(launch, closedBeforeSpawn)
+        )
+        let connection: AcpStructuredConnection
+        if (input.sharedServers && !relayed) {
+          const accountKey = sharedLaunchAccountKey(spawning)
+          const authSignature = spawning.antigravityChatAuth
+            ? JSON.stringify(spawning.antigravityChatAuth)
+            : undefined
+          connection = await shared.beforeSpawn(
+            input.sharedServers.open({
+              launch: processLaunch,
+              options: connectionOptions,
+              version: spawning.version,
+              accountKey,
+              authSignature,
+              privateTempDirectory: spec.privateTempDirectory,
+              agent: spec.agent,
+              dataDirectory: deps.dataDirectory,
+              launchGate: spec.launchGate,
+              clientInfo: connectionOptions.clientInfo,
+              clientCapabilities: connectionOptions.clientCapabilities,
+              closedBeforeSpawn,
+              resolveCwd: spec.processCwd,
+              logger: deps.logger,
+              onServerSpawned: (server) =>
+                spec.launchAccount?.spawned?.(server, {
+                  sessionId,
+                  ...(accountKey === undefined ? {} : { key: accountKey })
+                })
+            })
+          )
+          if (spawning.release) {
+            const releaseFiles = spawning.release
+            connection.onExit(() => void releaseFiles().catch(() => undefined))
+          }
+        } else {
+          // Keep the last abort check and spawn synchronous when no temp directory is needed.
+          const connect = await shared.beforeSpawn(
+            acpLaunchConnect(deps, launch, closedBeforeSpawn)
+          )
+          connection = shared.connecting(connect)(processLaunch, connectionOptions)
+        }
         if (!spec.permissionModeConfig) {
           input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
         }
