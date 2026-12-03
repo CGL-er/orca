@@ -9,6 +9,10 @@ import { createNonSecureContextUuid } from '../../../../../../../shared/identifi
 import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import { parseCodexProviderModelId } from '../../../../../../../shared/agent-session/options/codex-custom-provider'
 import { translate } from '@/i18n/i18n'
+import {
+  rememberNativeChatProviderLabel,
+  withNativeChatProviderLabels
+} from './native-chat-provider-label'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -85,14 +89,17 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     lockSnapshotRef.current = lockSnapshot
   })
   const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
-  const optionSnapshot = structuredAgentSessionOptionAvailability({
-    controller,
-    view: renderedView,
-    snapshot: lockSnapshot(structuredAgentSessionShownSnapshot(renderedView)),
-    ready: acceptsPicks,
-    providerStarting,
-    isCurrentContext
-  })
+  const optionSnapshot = withNativeChatProviderLabels(
+    environmentId,
+    structuredAgentSessionOptionAvailability({
+      controller,
+      view: renderedView,
+      snapshot: lockSnapshot(structuredAgentSessionShownSnapshot(renderedView)),
+      ready: acceptsPicks,
+      providerStarting,
+      isCurrentContext
+    })
+  )
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
@@ -180,6 +187,13 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
                   action: {
                     label: translate('nativeChat.provider.newChat', 'New chat'),
                     onClick: () => {
+                      const choice =
+                        modelOption?.kind.type === 'select'
+                          ? modelOption.kind.choices.find((item) => item.value === value)
+                          : undefined
+                      if (choice) {
+                        rememberNativeChatProviderLabel(environmentId, value, choice.label)
+                      }
                       launchAgentInNewTabWithOutcome({
                         requestId: createNonSecureContextUuid(),
                         agent: 'codex',
