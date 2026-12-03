@@ -55,6 +55,12 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   codexVersion?: string
   /** Launched through the user's Command setting rather than the stock CLI. */
   customCommand?: boolean
+  remoteEnvironment?: {
+    environmentId: string
+    execServerUrl: string
+    authBearerToken: string
+    cwd: string
+  }
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
   appBoundGrants?: true
 }

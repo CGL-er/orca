@@ -81,15 +81,42 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    remoteEnvironment?: {
+      environmentId: string
+      execServerUrl: string
+      authBearerToken: string
+      cwd: string
+    }
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
   signal?: AbortSignal
 ): Promise<CodexOpenedThread> {
+  if (launch.remoteEnvironment) {
+    const { environmentId, execServerUrl, authBearerToken } = launch.remoteEnvironment
+    throwIfSignalAborted(signal)
+    await connection.request(
+      'environment/add',
+      { environmentId, execServerUrl, authBearerToken },
+      { timeoutMs }
+    )
+    throwIfSignalAborted(signal)
+    await connection.request('environment/info', { environmentId }, { timeoutMs })
+  }
   const resumeThreadId = launch.resumeThreadId
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
   const threadSettings = {
     cwd: launch.cwd,
+    ...(launch.remoteEnvironment
+      ? {
+          environments: [
+            {
+              environmentId: launch.remoteEnvironment.environmentId,
+              cwd: launch.remoteEnvironment.cwd
+            }
+          ]
+        }
+      : {}),
     ...launch.permissionPolicy,
     ...(Object.keys(config).length > 0 ? { config } : {})
   }
