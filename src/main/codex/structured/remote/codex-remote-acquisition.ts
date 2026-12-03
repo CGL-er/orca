@@ -15,7 +15,7 @@ export async function prepareCodexAcquisitionRemoteWorkspace(
   if (!deps.prepareRemoteWorkspace) {
     throw new Error('Remote workspace execution is unavailable')
   }
-  return deps.prepareRemoteWorkspace(input.launch.location)
+  return deps.prepareRemoteWorkspace(input.launch.location, input.identity.sessionId)
 }
 
 export function releaseCodexAcquisitionRemoteWorkspace(

@@ -42,6 +42,7 @@ export function codexConnectionOpener(
     | 'customCommand'
     | 'appBoundGrants'
     | 'threadConfig'
+    | 'remoteEnvironment'
   >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: { attempt?: { readonly cancelled: boolean }; signal?: AbortSignal | undefined } = {},
@@ -67,6 +68,7 @@ export function codexConnectionOpener(
   // Windows launches its own as always, and so does a chat whose tools were given the daemon's
   // front (a bot's): a shared server has none, so its tools would end with this app.
   const pooled =
+    !launch.remoteEnvironment &&
     !launch.customCommand &&
     platform !== 'win32' &&
     deps.sharedServers?.() === true &&

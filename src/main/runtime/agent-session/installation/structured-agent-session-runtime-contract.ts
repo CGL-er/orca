@@ -35,7 +35,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   prepareCodexRemoteWorkspace?: (
-    location: Parameters<typeof prepareCodexRemoteWorkspace>[1]
+    location: Parameters<typeof prepareCodexRemoteWorkspace>[1],
+    sessionId: string
   ) => ReturnType<typeof prepareCodexRemoteWorkspace>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null

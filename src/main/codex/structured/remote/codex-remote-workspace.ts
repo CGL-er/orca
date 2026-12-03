@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getPreferredPairingOffer } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -16,7 +15,8 @@ import { startCodexSshExecutor } from './codex-ssh-executor'
 
 export async function prepareCodexRemoteWorkspace(
   runtime: Parameters<typeof resolveAgentWorkspaceBinding>[0]['runtime'],
-  location: AgentSessionExecutionLocation
+  location: AgentSessionExecutionLocation,
+  sessionId: string
 ) {
   const saved = location.workspaceBinding
   const host = saved && parseRoutableExecutionHostId(saved.hostId)
@@ -71,7 +71,7 @@ export async function prepareCodexRemoteWorkspace(
       throw new Error('workspace_peer_changed')
     }
     return {
-      environmentId: `orca-${randomUUID()}`,
+      environmentId: `orca-${sessionId}`,
       execServerUrl: executor.url,
       authBearerToken: executor.token,
       cwd: checked.path,

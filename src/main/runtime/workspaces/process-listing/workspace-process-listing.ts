@@ -221,10 +221,10 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       await import('../../agent-session/installation/runtime-structured-agent-session-bootstrap')
     await ensureRuntimeStructuredAgentSessionHost(
       {
-        prepareCodexRemoteWorkspace: async (location) => {
+        prepareCodexRemoteWorkspace: async (location, sessionId) => {
           const { prepareCodexRemoteWorkspace } =
             await import('../../../codex/structured/remote/codex-remote-workspace')
-          return prepareCodexRemoteWorkspace(this, location)
+          return prepareCodexRemoteWorkspace(this, location, sessionId)
         },
         legacySessionTabIds: this.legacyStructuredSessionTabIds,
         claimKeyId: this.agentSessionClaimSigner.keyId,

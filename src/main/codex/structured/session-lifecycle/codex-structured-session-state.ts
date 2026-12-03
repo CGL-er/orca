@@ -100,7 +100,8 @@ export type CodexStructuredSessionEvent =
 
 export type CodexStructuredSessionAdapterDeps = {
   prepareRemoteWorkspace?: (
-    location: Parameters<typeof prepareCodexRemoteWorkspace>[1]
+    location: Parameters<typeof prepareCodexRemoteWorkspace>[1],
+    sessionId: string
   ) => ReturnType<typeof prepareCodexRemoteWorkspace>
   providerInvocation?: CodexProviderInvocationDeps
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
