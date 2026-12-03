@@ -149,6 +149,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     },
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
+    ...(params.origin ? { originRef: params.origin } : {}),
     federation: {
       environmentId: server.environmentId,
       environmentName: server.name,
