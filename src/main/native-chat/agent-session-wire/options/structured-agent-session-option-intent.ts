@@ -18,6 +18,7 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { parseCodexProviderModelId } from '../../../../shared/agent-session/options/codex-custom-provider'
 
 function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
@@ -73,6 +74,31 @@ export async function recordStructuredAgentSessionOptionIntent(
         { reason: 'optionRejected' },
         `${record?.provider ?? 'This session'} has no session option named ${input.key}`
       )
+    }
+  }
+  if (
+    record.provider === 'codex' &&
+    input.key === 'model' &&
+    record.providerHandleChain.length > 0
+  ) {
+    try {
+      const current = record.options?.model ? parseCodexProviderModelId(record.options.model) : null
+      const next = parseCodexProviderModelId(input.value)
+      if (
+        (current?.providerId ?? null) !== (next?.providerId ?? null) ||
+        (current?.revision ?? null) !== (next?.revision ?? null)
+      ) {
+        throw new Error('Changing the Codex provider requires a new chat')
+      }
+    } catch {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'optionRejected' },
+          'Changing the Codex provider requires a new chat'
+        )
+      }
     }
   }
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {

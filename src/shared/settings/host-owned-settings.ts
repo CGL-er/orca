@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { CodexCustomProvidersSchema } from '../agent-session/options/codex-custom-provider'
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import {
@@ -15,6 +16,7 @@ const HostOwnedSettingsSchema = z.object({
   refreshLocalBaseRefOnWorktreeCreate: z.boolean(),
   localBaseRefSuggestionDismissed: z.boolean(),
   codexShareHistoryAcrossAccounts: z.boolean(),
+  codexCustomProviders: CodexCustomProvidersSchema,
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
@@ -45,6 +47,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   refreshLocalBaseRefOnWorktreeCreate: false,
   localBaseRefSuggestionDismissed: false,
   codexShareHistoryAcrossAccounts: true,
+  codexCustomProviders: [],
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,

@@ -31,6 +31,11 @@ import { notifyHostPermissionRefused } from '@/lib/agent-session/launch/structur
 import { readAgentInventoryForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { structuredLaunchTerminalFromOutcome } from './structured-launch-terminal-outcome'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  isCodexProviderModelId,
+  CodexCustomProvidersSchema
+} from '../../../../../shared/agent-session/options/codex-custom-provider'
 
 export type AgentTerminalLaunchCompletion = {
   outcome: WebRuntimeTerminalCreateOutcome
@@ -263,6 +268,35 @@ export function beginHostAdmittedStructuredLaunch(args: {
           kind: 'failed',
           error: new Error('structured chat host runs with more access than asked for'),
           notified: true
+        }
+      }
+      const selectedModel =
+        plan.chatLaunchOptions?.model ??
+        plan.launchOptions?.model ??
+        (admission.kind === 'admitted' ? admission.seedOptions?.model : undefined)
+      if (
+        paired &&
+        plan.agent === 'codex' &&
+        selectedModel &&
+        isCodexProviderModelId(selectedModel)
+      ) {
+        const supported = await callRuntimeRpc<{ settings?: { codexCustomProviders?: unknown } }>(
+          args.target,
+          'settings.get',
+          undefined,
+          { timeoutMs: 15000 }
+        )
+          .then(
+            (reply) =>
+              CodexCustomProvidersSchema.safeParse(reply.settings?.codexCustomProviders).success
+          )
+          .catch(() => false)
+        if (!supported) {
+          return failBeforeSurface(
+            new Error('The execution host does not support custom Codex providers'),
+            'Update the execution host to use this provider.',
+            true
+          )
         }
       }
       admitted = args.openAdmitted(

@@ -2,7 +2,13 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { StructuredAgentSessionOptionsArgs } from './structured-agent-session-options-contract'
 import { toast } from 'sonner'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { NativeChatViewTabContext } from '../../../pane/ownership/native-chat-view-memory'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
+import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
+import { parseCodexProviderModelId } from '../../../../../../../shared/agent-session/options/codex-custom-provider'
+import { translate } from '@/i18n/i18n'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
@@ -25,6 +31,7 @@ import {
 
 export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOptionsArgs) {
   const { agent, fence, launch, providerVisible, sessionId, transportEnabled, turnId } = args
+  const viewTab = useContext(NativeChatViewTabContext)
   const environmentId = args.target.kind === 'environment' ? args.target.environmentId : null
   const target = useMemo(() => runtimeTargetForOwnerEnvironment(environmentId), [environmentId])
   const capturePresentation = args.capturePresentation
@@ -149,6 +156,48 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
+      if (
+        agent === 'codex' &&
+        id === 'model' &&
+        typeof value === 'string' &&
+        (!newLaunch || args.hasTurn || args.providerRunning || providerStarting)
+      ) {
+        const currentValue =
+          modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined
+        const next = parseCodexProviderModelId(value)
+        const current = currentValue ? parseCodexProviderModelId(currentValue) : null
+        if (
+          (next?.providerId ?? null) !== (current?.providerId ?? null) ||
+          (next?.revision ?? null) !== (current?.revision ?? null)
+        ) {
+          toast(
+            translate(
+              'nativeChat.provider.newChatRequired',
+              'Changing provider starts a new chat.'
+            ),
+            viewTab
+              ? {
+                  action: {
+                    label: translate('nativeChat.provider.newChat', 'New chat'),
+                    onClick: () => {
+                      launchAgentInNewTabWithOutcome({
+                        requestId: createNonSecureContextUuid(),
+                        agent: 'codex',
+                        worktreeId: viewTab.worktreeId,
+                        requestedSurface: 'chat',
+                        selectedExecutionHostId: environmentId
+                          ? toRuntimeExecutionHostId(environmentId)
+                          : 'local',
+                        chatSessionOptions: { model: value }
+                      })
+                    }
+                  }
+                }
+              : undefined
+          )
+          return { snapshot: optionSnapshot }
+        }
+      }
       await setStructuredOption(id, value)
       return {
         snapshot: lockSnapshotRef.current(
@@ -158,7 +207,22 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
         )
       }
     },
-    [launch?.explicitOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
+    [
+      agent,
+      args.hasTurn,
+      args.providerRunning,
+      environmentId,
+      launch?.explicitOptions,
+      launchSeedOptions,
+      modelOption,
+      newLaunch,
+      optionSnapshot,
+      optionStateRef,
+      optionView,
+      providerStarting,
+      setStructuredOption,
+      viewTab
+    ]
   )
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.

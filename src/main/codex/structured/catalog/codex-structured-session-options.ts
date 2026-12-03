@@ -2,6 +2,7 @@ import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/age
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
+import { boundCodexModel } from '../launch/codex-custom-provider-routing'
 import { AgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { codexFastServiceTier } from './codex-structured-service-tier'
 import { codexServiceTierForFastMode } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -82,6 +83,9 @@ function applyValidatedCodexStructuredSessionOption(
   requestedKey: string,
   requestedValue: string
 ): Readonly<Record<string, string>> {
+  if (requestedKey === 'model') {
+    boundCodexModel(requestedValue, session.customProviderBinding)
+  }
   if (!isCodexTurnOptionKey(requestedKey) && requestedKey !== 'fastMode') {
     throw new Error(`codex has no session option named ${requestedKey}`)
   }

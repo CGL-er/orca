@@ -45,6 +45,9 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   permissionPolicy?: CodexStructuredPermissionPolicy
   /** Open on the chosen model to avoid a first-turn switch. */
   model?: string
+  modelProvider?: string
+  customModelSelection?: string
+  customProviderModels?: string[]
   /** Sealed child environment; envToDelete removes inherited keys. */
   env?: Record<string, string>
   envToDelete?: readonly string[]
@@ -145,6 +148,7 @@ export type CodexStructuredSessionAdapterDeps = {
 }
 
 export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
+  customProviderBinding?: { selection: string; models: readonly string[] }
   events?: StructuredAgentSessionEventSink
   account?: AgentSessionAccountKind
   /** CODEX_HOME this app-server launched under. */
