@@ -18,6 +18,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
+import type { prepareCodexRemoteWorkspace } from '../../../codex/structured/remote/codex-remote-workspace'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -33,6 +34,9 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  prepareCodexRemoteWorkspace?: (
+    location: Parameters<typeof prepareCodexRemoteWorkspace>[1]
+  ) => ReturnType<typeof prepareCodexRemoteWorkspace>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string

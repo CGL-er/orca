@@ -224,6 +224,7 @@ export async function openCodexStructuredSession(
     account: start.account,
     codexHome: launch.codexHome,
     connection,
+    ...(launch.remoteEnvironment ? { releaseRemoteWorkspace: launch.remoteEnvironment.close } : {}),
     ...codexSessionLifecycle(input.fence, generation),
     threadId: opened.threadId,
     historyMode: opened.historyMode,

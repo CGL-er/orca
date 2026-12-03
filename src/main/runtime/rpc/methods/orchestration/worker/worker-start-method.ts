@@ -1,3 +1,4 @@
+import { assertRemoteWorkerStart } from './start/remote-worker-start-validation'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -69,6 +70,7 @@ export async function startWorker(
   startFollowUp?: WorkerFollowUp
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
+  assertRemoteWorkerStart(startParams)
   // A permission switch during preflight must not change the choice this start inherits.
   const parentPermission =
     startParams.on || startParams.terminal
@@ -270,13 +272,20 @@ export async function prepareWorkerStart(
         )
       }
     })
-    const { delivery, worktreeId, reopen, retainedChat, earlierWork, ...launchPlacement } =
-      placement
+    const {
+      delivery,
+      worktreeId,
+      reopen,
+      retainedChat,
+      earlierWork,
+      expectedRemoteBinding,
+      ...launchPlacement
+    } = placement
     const spec = [params.spec, delivery === 'started_fresh' ? earlierWork : undefined]
       .filter(Boolean)
       .join('\n\n')
     params = { ...params, worktree: `id:${worktreeId}`, ...launchPlacement, spec }
-    followUp = { ...followUp, reopen, retainedChat, earlierWork }
+    followUp = { ...followUp, reopen, retainedChat, earlierWork, expectedRemoteBinding }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
     params = withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)

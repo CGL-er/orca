@@ -32,6 +32,7 @@ export type WorkerFollowUp = {
   /** Resolves null when the agent refused to resume before spawning anything; a fresh one starts instead. */
   reopen?: (dispatchId: string) => Promise<ReopenedWorker | null>
   retainedChat?: RetainedWorkerTerminal
+  expectedRemoteBinding?: { hostId: string; peerFingerprint: string; instanceId: string }
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
@@ -148,7 +149,9 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime, host, sessionId)
+  if (!host.deps.store.getRecord(sessionId)?.location.workspaceBinding) {
+    await publishChatTabInBackground(runtime, host, sessionId)
+  }
   return {
     handle,
     chat: true,
@@ -203,7 +206,9 @@ export function prepareRetainedWorkerChat(
       hostScope: JSON.stringify(identity.hostScope)
     },
     publish: async () => {
-      await publishChatTabInBackground(runtime, host, running.sessionId)
+      if (!running.record.location.workspaceBinding) {
+        await publishChatTabInBackground(runtime, host, running.sessionId)
+      }
       return { handle: selected.handle, chat: true, userOpened: false }
     },
     assertStarting: (dispatchId) => {

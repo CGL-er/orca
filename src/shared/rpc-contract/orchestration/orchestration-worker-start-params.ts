@@ -21,6 +21,7 @@ export const WorkerStartParams = lazyZodSchema(() =>
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,
+      workspaceServer: OptionalString,
       run: OptionalString,
       from: requiredString('Missing --from'),
       worktree: OptionalString,

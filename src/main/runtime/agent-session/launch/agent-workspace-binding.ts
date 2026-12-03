@@ -8,6 +8,7 @@ import * as z from 'zod'
 const remoteWorkspace = z.object({
   worktree: z.object({
     id: z.string().min(1),
+    repoId: z.string().min(1),
     path: z.string().min(1),
     instanceId: z.string().min(1),
     hostId: z.literal('local')
@@ -35,6 +36,7 @@ export async function resolveAgentWorkspaceBinding(args: {
       agentHost: 'local' as const,
       workspaceHost: LOCAL_EXECUTION_HOST_ID,
       worktreeId: worktree.id,
+      repoId: worktree.repoId,
       path: worktree.path
     }
   }
@@ -61,6 +63,7 @@ export async function resolveAgentWorkspaceBinding(args: {
     agentHost: 'local' as const,
     workspaceHost: toRuntimeExecutionHostId(server.environmentId),
     worktreeId: worktree.id,
+    repoId: worktree.repoId,
     instanceId: worktree.instanceId,
     path: worktree.path,
     peerFingerprint: server.peerFingerprint

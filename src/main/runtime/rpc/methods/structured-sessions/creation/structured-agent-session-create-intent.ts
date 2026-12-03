@@ -9,6 +9,7 @@ import type {
 export function structuredAgentSessionCreateIntentFingerprint(params: {
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workspaceServer?: string
   agent: string
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -22,6 +23,7 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
     sessionId: params.envelope.sessionId,
     fields: {
       worktree: params.worktree,
+      workspaceServer: params.workspaceServer,
       agent: params.agent,
       resumeFrom: params.resumeFrom,
       forkFrom: params.forkFrom,

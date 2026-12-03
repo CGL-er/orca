@@ -26,6 +26,7 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { remoteAgentLaunchDirectory } from './remote-agent-launch-directory'
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -34,6 +35,7 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  resolveRemoteLaunchDirectory?: (sessionId: string) => Promise<string>
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -168,6 +170,9 @@ function admittedRecord(
     throw new Error(`session ${sessionId} is a ${record.provider} session`)
   }
   const { location } = record
+  if (location.workspaceBinding && definition.agent !== 'codex') {
+    throw new Error(`Remote workspace execution is not supported for ${definition.agent}`)
+  }
   // A session pinned elsewhere belongs to that host; local launch would create a second provider-session writer.
   if (!isNativeLocalLocation(location)) {
     throw new Error(
@@ -327,6 +332,8 @@ export function structuredAgentLaunchSources(
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    resolveRemoteLaunchDirectory: (sessionId) =>
+      remoteAgentLaunchDirectory(deps.stateDirectory, sessionId),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

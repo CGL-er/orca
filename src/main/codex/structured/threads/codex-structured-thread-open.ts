@@ -222,6 +222,21 @@ export async function openCodexThread(
     typeof result.thread === 'object' && result.thread !== null
       ? (result.thread as Record<string, unknown>)
       : {}
+  if (launch.remoteEnvironment) {
+    const environments = thread.environments
+    const primary = Array.isArray(environments) ? environments[0] : null
+    if (
+      typeof primary !== 'object' ||
+      primary === null ||
+      primary.environmentId !== launch.remoteEnvironment.environmentId ||
+      primary.cwd !== launch.remoteEnvironment.cwd ||
+      !Array.isArray(primary.runtimeWorkspaceRoots) ||
+      primary.runtimeWorkspaceRoots.length !== 1 ||
+      primary.runtimeWorkspaceRoots[0] !== launch.remoteEnvironment.cwd
+    ) {
+      throw new Error('Codex did not confirm the selected remote workspace')
+    }
+  }
   const model = nonEmptyString(result.model)
   const effort = nonEmptyString(result.reasoningEffort)
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')

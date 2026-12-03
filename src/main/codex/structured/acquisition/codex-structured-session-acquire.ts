@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Acquisition owns the provider process and remote executor as one lease. */
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -38,6 +39,11 @@ import type { deliverCodexServerRequest } from '../session-lifecycle/codex-struc
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
+import {
+  prepareCodexAcquisitionRemoteWorkspace,
+  releaseCodexAcquisitionRemoteWorkspace
+} from '../remote/codex-remote-acquisition'
+import { applyCodexAcquisitionModel } from './codex-structured-acquisition-launch'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -78,6 +84,7 @@ export async function acquireCodexStructuredSession(input: {
       )
   )
   let account: AgentSessionAccountKind | undefined
+  let remoteLease: Awaited<ReturnType<NonNullable<typeof deps.prepareRemoteWorkspace>>> | undefined
   // Frame row identities include this generation.
   const acquisitionGeneration = mintCodexAcquisitionGeneration(deps)
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
@@ -127,14 +134,11 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
-    const { model: _savedNextModel, ...launchSettings } = resolvedLaunch
-    const launch =
-      acquireInput.options === undefined
-        ? resolvedLaunch
-        : {
-            ...launchSettings,
-            ...(acquireInput.options.model ? { model: acquireInput.options.model } : {})
-          }
+    let launch = applyCodexAcquisitionModel(resolvedLaunch, acquireInput.options)
+    remoteLease = await prepareCodexAcquisitionRemoteWorkspace(acquireInput, deps)
+    if (remoteLease) {
+      launch = { ...launch, remoteEnvironment: remoteLease }
+    }
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }
@@ -259,6 +263,7 @@ export async function acquireCodexStructuredSession(input: {
       acquisition.prompts.clear()
       acquisition.drain()
       translator?.dispose()
+      releaseCodexAcquisitionRemoteWorkspace(remoteLease, deps, sessionId)
     }
     attempt.open = (openInput) =>
       openCodexStructuredSession(
@@ -284,6 +289,7 @@ export async function acquireCodexStructuredSession(input: {
       )
     return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
   } catch (error) {
+    await remoteLease?.close()
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {
       return await closeFailedCodexAcquisition({

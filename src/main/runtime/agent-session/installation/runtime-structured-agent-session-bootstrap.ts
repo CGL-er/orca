@@ -72,6 +72,7 @@ export function startRuntimePullRequestWatches(
 }
 
 export type RuntimeStructuredAgentSessionHostBootstrapContext = {
+  prepareCodexRemoteWorkspace: NonNullable<StructuredHostDeps['prepareCodexRemoteWorkspace']>
   legacySessionTabIds: StructuredHostDeps['legacySessionTabIds']
   claimKeyId: StructuredHostDeps['claimKeyId']
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
@@ -152,6 +153,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       )
     )
     return {
+      prepareCodexRemoteWorkspace: context.prepareCodexRemoteWorkspace,
       legacySessionTabIds: context.legacySessionTabIds,
       hostId: LOCAL_EXECUTION_HOST_ID,
       claimKeyId: context.claimKeyId,

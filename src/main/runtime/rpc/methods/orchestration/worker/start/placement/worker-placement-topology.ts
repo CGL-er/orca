@@ -16,6 +16,7 @@ import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import type { AgentSessionExecutionLocation } from '../../../../../../../../shared/agent-session/lifecycle/agent-session-record'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -106,6 +107,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  workspaceServer?: string
+  expectedRemoteBinding?: AgentSessionExecutionLocation['workspaceBinding']
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
@@ -140,6 +143,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    ...(args.workspaceServer ? { workspaceServer: args.workspaceServer } : {}),
+    ...(args.expectedRemoteBinding ? { expectedRemoteBinding: args.expectedRemoteBinding } : {}),
     ...(options ? { options } : {})
   })
   args.effects.push({

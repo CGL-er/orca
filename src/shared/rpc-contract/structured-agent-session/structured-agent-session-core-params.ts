@@ -9,7 +9,10 @@ import { Identifier, SessionId } from './structured-agent-session-identifiers'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
 import { CREATE_TAB_FIELDS } from './structured-agent-session-create-tab-params'
 import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { normalizeExecutionHostId } from '../../execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  normalizeExecutionHostId
+} from '../../execution-host/execution-host'
 import { AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH as MAX_RESPONSE_OPTION_ID_LENGTH } from '../../agent-session/requests/prompts/agent-session-question-answer'
 import { MutationEnvelope } from './structured-agent-session-mutation-envelope'
 import { SOURCE_FIELDS, ResumeWriterAdmission } from './structured-agent-session-resume-params'
@@ -49,9 +52,28 @@ export const ExecutionLocation = lazyZodSchema(() =>
       executionHostId: ExecutionHostId,
       wslDistro: Identifier('Invalid WSL distro').nullable(),
       workspaceId: Identifier('Invalid workspace id'),
-      workspaceKind: z.enum(['git-worktree', 'folder'])
+      workspaceKind: z.enum(['git-worktree', 'folder']),
+      workspaceBinding: z
+        .object({
+          hostId: ExecutionHostId.transform((value) => canonicalExecutionHostId(value)).refine(
+            (value): value is `runtime:${string}` =>
+              value !== null &&
+              value.startsWith('runtime:') &&
+              value !== 'runtime:unresolved-owner',
+            'Invalid workspace host'
+          ),
+          peerFingerprint: Identifier('Invalid workspace peer'),
+          instanceId: Identifier('Invalid workspace instance')
+        })
+        .strict()
+        .optional()
     })
     .strict()
+    .refine(
+      (value) =>
+        !value.workspaceBinding || (value.executionHostId === 'local' && value.wslDistro === null),
+      'Remote workspace bindings require a local agent'
+    )
 )
 
 export const AccountHome = lazyZodSchema(() =>
@@ -82,6 +104,7 @@ export const CreateSupportParams = lazyZodSchema(() =>
   z
     .object({
       worktree: Identifier('Invalid worktree selector'),
+      workspaceServer: Identifier('Invalid workspace server').optional(),
       agent: StructuredAgent,
       resumeFrom: ResumeWriterAdmission.optional()
     })
@@ -123,6 +146,7 @@ export const CreateIntentParams = lazyZodSchema(() =>
     .object({
       envelope: MutationEnvelope,
       worktree: Identifier('Invalid worktree selector'),
+      workspaceServer: Identifier('Invalid workspace server').optional(),
       agent: StructuredAgent,
       ...SOURCE_FIELDS,
       ...CREATE_TAB_FIELDS,

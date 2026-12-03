@@ -32,6 +32,7 @@ import type { NativeChatVisualsLaunch } from '../../../native-chat/conversation-
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import type { prepareCodexRemoteWorkspace } from '../remote/codex-remote-workspace'
 
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   prefixArgs?: readonly string[]
@@ -55,12 +56,7 @@ export type CodexStructuredLaunch = CodexBotLaunchOptions & {
   codexVersion?: string
   /** Launched through the user's Command setting rather than the stock CLI. */
   customCommand?: boolean
-  remoteEnvironment?: {
-    environmentId: string
-    execServerUrl: string
-    authBearerToken: string
-    cwd: string
-  }
+  remoteEnvironment?: Awaited<ReturnType<typeof prepareCodexRemoteWorkspace>>
   /** Carries grants that end with this app (a bot's tool-relay token), so it can't outlive it. */
   appBoundGrants?: true
 }
@@ -103,6 +99,9 @@ export type CodexStructuredSessionEvent =
   | { type: 'ended'; sessionId: string; reason: string; observedAt?: number }
 
 export type CodexStructuredSessionAdapterDeps = {
+  prepareRemoteWorkspace?: (
+    location: Parameters<typeof prepareCodexRemoteWorkspace>[1]
+  ) => ReturnType<typeof prepareCodexRemoteWorkspace>
   providerInvocation?: CodexProviderInvocationDeps
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
   atRestCommands?: StructuredAgentSessionAtRestCommands
@@ -156,6 +155,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly'> & {
   /** CODEX_HOME this app-server launched under. */
   codexHome?: string | null
   connection: CodexAppServerConnection
+  releaseRemoteWorkspace?: () => Promise<void>
   ended: boolean
   /** First observed child exit survives rejected settlement admission. */
   exitObservedAt?: number

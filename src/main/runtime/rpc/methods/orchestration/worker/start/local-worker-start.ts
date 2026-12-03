@@ -1,3 +1,5 @@
+/* eslint-disable max-lines -- Dispatch admission, custody and failure settlement share one transaction. */
+import { prepareRemoteWorkerWorkspace, remoteWorkerMode } from './remote-worker-workspace'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -113,23 +115,32 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
-  if (terminal) {
-    await assertExplicitWorkerUsable({
+  const { resolvedWorktree: initialWorktree, expectedRemoteBinding } =
+    await prepareRemoteWorkerWorkspace(
       runtime,
-      db,
-      terminal,
-      from: params.from,
-      coordinator,
-      resolvedWorktreeId: resolvedWorktree?.id
-    })
-  }
+      existingWorktree,
+      params.workspaceServer,
+      args.followUp?.expectedRemoteBinding,
+      () =>
+        refuseUnmatchedWorkerSelector(targetLabel, () =>
+          resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+        )
+    )
+  let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
+    initialWorktree
+  await assertExplicitWorkerUsable({
+    runtime,
+    db,
+    terminal,
+    from: params.from,
+    coordinator,
+    resolvedWorktreeId: resolvedWorktree?.id
+  })
   const decided = lineageModeForResolvedAgent(runtime, args.mode, { ...args, params, agent })
   const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
-  let mode = chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
+  let mode = params.workspaceServer
+    ? await remoteWorkerMode(runtime, existingWorktree, params.workspaceServer)
+    : chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
 
   const followUp = args.followUp
   if (followUp?.retainedChat) {
@@ -143,7 +154,8 @@ export async function startLocalWorker(args: {
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent,
-    launchReceipt: launch.receipt
+    launchReceipt: launch.receipt,
+    expectedRemoteBinding
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
   const task = started.task
@@ -192,6 +204,7 @@ export async function startLocalWorker(args: {
       creationTarget,
       orchestrationRunId: run.id,
       resolvedWorktree,
+      ...(expectedRemoteBinding ? { expectedRemoteBinding } : {}),
       mode,
       parentPermission: args.parentPermission,
       agent,

@@ -78,6 +78,15 @@ export function handleCodexSessionExit(input: {
     })
   }
   session.ended = true
+  if (session.releaseRemoteWorkspace) {
+    void session.releaseRemoteWorkspace().catch((error: unknown) =>
+      input.logger?.warn('remote executor cleanup failed', {
+        scope: 'remote-executor-cleanup',
+        sessionId: input.sessionId,
+        error
+      })
+    )
+  }
   settleCodexRequestEndWaiters(session)
   // Journal recovery settles sends that can no longer receive a provider echo.
   session.dispatchEchoes.clear()
@@ -114,6 +123,7 @@ export async function closeCodexPublishedSession(
     return false
   }
   if (session.ended && session.connection.closed) {
+    await session.releaseRemoteWorkspace?.()
     sessions.delete(sessionId)
     return true
   }
@@ -139,6 +149,7 @@ export async function closeCodexPublishedSession(
       ...(options?.logger ? { logger: options.logger } : {})
     })
   }
+  await session.releaseRemoteWorkspace?.()
   sessions.delete(sessionId)
   return true
 }

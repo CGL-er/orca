@@ -61,6 +61,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   ensureHost: () => Promise<StructuredAgentSessionHost>
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workspaceServer?: string
   agent: StructuredAgentId
   caller: StructuredAgentSessionCaller
   forkFrom?: { sessionId: string; throughItemId: string }
@@ -96,6 +97,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   const resolved = await args.runtime.resolveStructuredAgentSessionCreateIntent({
     envelope: args.envelope,
     worktree: args.worktree,
+    ...(args.workspaceServer ? { workspaceServer: args.workspaceServer } : {}),
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
@@ -275,6 +277,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   caller: StructuredAgentSessionCaller
   envelope: AgentSessionMutationEnvelope
   worktree: string
+  workspaceServer?: string
   agent: StructuredAgentId
   activate: boolean
   optionsMode?: 'replace-model-selection'
