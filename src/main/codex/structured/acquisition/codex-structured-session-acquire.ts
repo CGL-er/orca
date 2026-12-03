@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Acquisition owns the provider process and remote executor as one lease. */
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { codexLaunchedAccountHome } from '../launch/codex-structured-launch-resolution'
 import {
@@ -9,7 +8,6 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
@@ -43,7 +41,7 @@ import {
   prepareCodexAcquisitionRemoteWorkspace,
   releaseCodexAcquisitionRemoteWorkspace
 } from '../remote/codex-remote-acquisition'
-import { applyCodexAcquisitionModel } from './codex-structured-acquisition-launch'
+import { resolveCodexAcquisitionLaunch } from './codex-structured-acquisition-launch'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -125,20 +123,11 @@ export async function acquireCodexStructuredSession(input: {
       throw new Error(`codex app-server for session ${sessionId} could not be stopped`)
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    const resolvedLaunch = await deps
-      .resolveLaunch({
-        identity: acquireInput.identity,
-        spawnToken: acquireInput.spawnToken,
-        ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
-      })
-      .catch((error: unknown) => {
-        throw launchPreparationFailure(error)
-      })
-    let launch = applyCodexAcquisitionModel(resolvedLaunch, acquireInput.options)
+    const resolvedLaunch = await resolveCodexAcquisitionLaunch(deps, acquireInput)
     remoteLease = await prepareCodexAcquisitionRemoteWorkspace(acquireInput, deps)
-    if (remoteLease) {
-      launch = { ...launch, remoteEnvironment: remoteLease }
-    }
+    const launch = remoteLease
+      ? { ...resolvedLaunch, remoteEnvironment: remoteLease }
+      : resolvedLaunch
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }

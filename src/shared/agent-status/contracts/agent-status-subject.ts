@@ -76,16 +76,12 @@ function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecut
   ) {
     return null
   }
-  const scope: AgentStatusExecutionScope = {
+  const scope = {
     executionHostId: parsedHost.id,
     wslDistro: record.wslDistro,
     workspaceId: record.workspaceId,
     workspaceKind: record.workspaceKind,
-    ...(record.workspaceBinding === undefined
-      ? {}
-      : {
-          workspaceBinding: record.workspaceBinding as AgentStatusExecutionScope['workspaceBinding']
-        })
+    ...(record.workspaceBinding === undefined ? {} : { workspaceBinding: record.workspaceBinding })
   }
   if (!isAgentSessionExecutionLocation(scope)) {
     return null
@@ -178,15 +174,15 @@ function subjectKeyTuple(subject: AgentStatusSubject): AgentStatusSubjectKeyTupl
       : subject.kind === 'pty'
         ? subject.paneKey
         : subject.sessionId
-  return [
+  const base = [
     subject.kind,
     subject.executionHostId,
     subject.wslDistro,
     subject.workspaceId,
     subject.workspaceKind,
-    identity,
-    ...(subject.workspaceBinding ? ([subject.workspaceBinding] as const) : [])
-  ]
+    identity
+  ] as const
+  return subject.workspaceBinding ? [...base, subject.workspaceBinding] : base
 }
 
 // Stored subjects are frozen, and the status store keys every record by one on each mutation.

@@ -41,7 +41,7 @@ export function observeRemoteExecutorDisconnect(
   sessionId: string
 ): void {
   void environment?.disconnected
-    .then(() => session.forceCloseUnexpected(new Error('Remote Codex executor disconnected')))
+    .then(() => session.forceCloseUnexpected?.(new Error('Remote Codex executor disconnected')))
     .catch((error: unknown) =>
       logger?.warn('remote executor disconnect teardown failed', {
         scope: 'remote-executor-cleanup',

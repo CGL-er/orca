@@ -4,16 +4,19 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import * as z from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
-const remoteWorkspace = z.object({
-  worktree: z.object({
-    id: z.string().min(1),
-    repoId: z.string().min(1),
-    path: z.string().min(1),
-    instanceId: z.string().min(1),
-    hostId: z.literal('local')
+const remoteWorkspace = lazyZodSchema(() =>
+  z.object({
+    worktree: z.object({
+      id: z.string().min(1),
+      repoId: z.string().min(1),
+      path: z.string().min(1),
+      instanceId: z.string().min(1),
+      hostId: z.literal('local')
+    })
   })
-})
+)
 
 export async function resolveAgentWorkspaceBinding(args: {
   worktree: string

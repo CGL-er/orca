@@ -1,4 +1,5 @@
 import { remoteStructuredWorkspace } from './remote-structured-workspace'
+import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
 import { OrcaRuntimeWithStructuredSessionRestoration } from './structured-session-restoration'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
@@ -35,6 +36,10 @@ type CreateSupport = StructuredAgentCreateSupportReply & {
 }
 
 export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport extends OrcaRuntimeWithStructuredSessionRestoration {
+  protected hasPersistedStructuredAgentSessionStore(): boolean {
+    return hasPersistedStructuredAgentSessionStoreOnDisk(getProfileUserDataPath())
+  }
+
   /** A workspace, or a repo a workspace is about to be created in, which runs where the repo does.
    *  `requireInstalledChatProgram` is for launches with no chat tab to offer Orca's install. */
   async getStructuredAgentSessionCreateSupport(

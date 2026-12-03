@@ -1,7 +1,5 @@
-/* eslint-disable max-lines -- Dispatch admission, custody and failure settlement share one transaction. */
-import { prepareRemoteWorkerWorkspace, remoteWorkerMode } from './remote-worker-workspace'
+import { prepareLocalWorkerPlacement } from './local-worker-placement'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
-import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type {
@@ -11,17 +9,8 @@ import type {
 } from '../../../../../orchestration/db/orchestration-records'
 import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
-import {
-  refuseUnmatchedWorkerSelector,
-  workerStartTargetLabel
-} from './worker-start-selector-refusal'
-import { preflightWorkerAgentOnHost } from './launch/worker-agent-host-preflight'
-import { lineageModeForResolvedAgent } from './worker-chat-lineage'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
-import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
-import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import type { WorkerStartInput } from './worker-start-input'
 import type { CoordinatorChatPermission } from './worker-chat-permission'
 import {
@@ -29,12 +18,6 @@ import {
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
-import {
-  assertExplicitWorkerUsable,
-  explicitWorkerWorkspace
-} from './placement/explicit-worker-terminal-validation'
-import { resolveDispatchAssigneeParty } from '../../../../../orchestration/addressing/orchestration-party'
-import { chatAssigneeOf, chatWorkerMode } from '../../chat-assignee-admission'
 import { recordCreatedWorkerTerminalCustody } from './placement/created-worker-terminal-custody'
 import {
   closeFailedSetupOnceRetryReady,
@@ -72,76 +55,25 @@ export async function startLocalWorker(args: {
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
 }): Promise<unknown> {
-  const { runtime, db, coordinator, callerSession, orchestrationMutation } = args
+  const { runtime, db, callerSession, orchestrationMutation } = args
   const recordStart = prepareWorkerStartCard(runtime, callerSession)
-  // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
-  const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
-  const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
-  const chat = terminal ? chatAssigneeOf(terminal) : null
-  const requestedWorktree =
-    params.worktree ?? (await explicitWorkerWorkspace(runtime, db, terminal))
-  const createsWorktree = requestedWorktree === 'new-child' || requestedWorktree === 'new-top-level'
-  const creationTargetFor = (callerWorktreeId: string) =>
-    resolveWorkerWorktreeCreationTarget({
-      runtime,
-      requestedWorktree,
-      repo: params.repo,
-      callerWorktreeId,
-      crossStoreParent: params.crossStoreParent
-    })
-  const coordinatorWorktreeId = await refuseUnmatchedWorkerSelector(
-    { flag: '--from', value: params.from },
-    () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
-  )
-  const existingWorktree =
-    requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
-  const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
   const {
+    terminal,
+    params,
+    chat,
+    requestedWorktree,
+    createsWorktree,
     agent,
     launch,
-    warning: retryLaunchWarning
-  } = await resolveLocalWorkerStartLaunch({
-    params,
-    createsWorktree,
-    existingWorktree,
-    targetLabel,
-    runtime,
-    resolveTarget: async () =>
-      createsWorktree
-        ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
-        : { worktree: existingWorktree }
-  })
-
-  const creationTarget = createsWorktree
-    ? await creationTargetFor(coordinatorWorktreeId)
-    : undefined
-  const { resolvedWorktree: initialWorktree, expectedRemoteBinding } =
-    await prepareRemoteWorkerWorkspace(
-      runtime,
-      existingWorktree,
-      params.workspaceServer,
-      args.followUp?.expectedRemoteBinding,
-      () =>
-        refuseUnmatchedWorkerSelector(targetLabel, () =>
-          resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-        )
-    )
+    retryLaunchWarning,
+    creationTarget,
+    initialWorktree,
+    expectedRemoteBinding,
+    initialMode
+  } = await prepareLocalWorkerPlacement(args)
   let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
     initialWorktree
-  await assertExplicitWorkerUsable({
-    runtime,
-    db,
-    terminal,
-    from: params.from,
-    coordinator,
-    resolvedWorktreeId: resolvedWorktree?.id
-  })
-  const decided = lineageModeForResolvedAgent(runtime, args.mode, { ...args, params, agent })
-  const host = { runtime, agent, resolvedWorktree, creationTarget, terminal: params.terminal }
-  let mode = params.workspaceServer
-    ? await remoteWorkerMode(runtime, existingWorktree, params.workspaceServer)
-    : chatWorkerMode(await preflightWorkerAgentOnHost({ ...host, mode: decided }), chat)
-
+  let mode = initialMode
   const followUp = args.followUp
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()

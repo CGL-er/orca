@@ -1,5 +1,25 @@
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
+import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type {
+  CodexStructuredLaunch,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
+
+export async function resolveCodexAcquisitionLaunch(
+  deps: CodexStructuredSessionAdapterDeps,
+  input: StructuredAgentSessionAcquireInput
+): Promise<CodexStructuredLaunch> {
+  const launch = await deps
+    .resolveLaunch({
+      identity: input.identity,
+      spawnToken: input.spawnToken,
+      ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
+    })
+    .catch((error: unknown) => {
+      throw launchPreparationFailure(error)
+    })
+  return applyCodexAcquisitionModel(launch, input.options)
+}
 
 export function applyCodexAcquisitionModel(
   launch: CodexStructuredLaunch,

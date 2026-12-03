@@ -149,7 +149,7 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  if (!host.deps.store.getRecord(sessionId)?.location.workspaceBinding) {
+  if (!host.deps.store.getRecord(sessionId)?.location?.workspaceBinding) {
     await publishChatTabInBackground(runtime, host, sessionId)
   }
   return {
