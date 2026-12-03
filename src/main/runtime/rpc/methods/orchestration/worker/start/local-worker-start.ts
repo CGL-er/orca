@@ -207,13 +207,17 @@ export async function startLocalWorker(args: {
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
+      const extraSpec = [
+        placement.extraSpec,
+        expectedRemoteBinding
+          ? 'For this worker, use the Orca worker_done MCP tool with the Task and Dispatch IDs in this preamble. The Mini CLI path is only available on the host that runs the agent.'
+          : undefined
+      ].filter(Boolean)
       return deliverAndSettleWorkerStartReadiness({
         runtime,
         db,
         run,
-        task: placement.extraSpec
-          ? { ...task, spec: `${task.spec}\n\n${placement.extraSpec}` }
-          : task,
+        task: { ...task, spec: [task.spec, ...extraSpec].join('\n\n') },
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,

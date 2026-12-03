@@ -4,10 +4,12 @@ import type {
   CodexStructuredLaunch,
   CodexStructuredSessionAdapterDeps
 } from '../session-lifecycle/codex-structured-session-state'
+import { startCodexWorkerCompletion } from './codex-worker-completion'
 
 export async function prepareCodexAcquisitionRemoteWorkspace(
   input: StructuredAgentSessionAcquireInput,
-  deps: CodexStructuredSessionAdapterDeps
+  deps: CodexStructuredSessionAdapterDeps,
+  launch: CodexStructuredLaunch
 ) {
   if (!input.launch?.location.workspaceBinding) {
     return undefined
@@ -15,11 +17,37 @@ export async function prepareCodexAcquisitionRemoteWorkspace(
   if (!deps.prepareRemoteWorkspace) {
     throw new Error('Remote workspace execution is unavailable')
   }
-  return deps.prepareRemoteWorkspace(input.launch.location, input.identity.sessionId)
+  const executor = await deps.prepareRemoteWorkspace(
+    input.launch.location,
+    input.identity.sessionId
+  )
+  const commandEnv = launch.commandEnv
+  if (!commandEnv?.ORCA_TERMINAL_HANDLE || launch.readOnly) {
+    return { ...executor, threadConfig: launch.threadConfig }
+  }
+  try {
+    const completion = await startCodexWorkerCompletion(
+      input.identity.sessionId,
+      launch.cwd,
+      commandEnv,
+      executor.authorizeWorkerCompletion
+    )
+    void executor.disconnected.then(completion.close)
+    return {
+      ...executor,
+      threadConfig: { ...launch.threadConfig, ...completion.threadConfig },
+      close: async () => {
+        await Promise.all([executor.close(), completion.close()])
+      }
+    }
+  } catch (error) {
+    await executor.close()
+    throw error
+  }
 }
 
 export function releaseCodexAcquisitionRemoteWorkspace(
-  lease: Awaited<ReturnType<typeof prepareCodexAcquisitionRemoteWorkspace>>,
+  lease: CodexStructuredLaunch['remoteEnvironment'],
   deps: CodexStructuredSessionAdapterDeps,
   sessionId: string
 ): void {

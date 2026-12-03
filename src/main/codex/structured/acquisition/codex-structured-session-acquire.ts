@@ -124,9 +124,14 @@ export async function acquireCodexStructuredSession(input: {
     }
     acquisitions.assertCurrent(sessionId, attempt)
     const resolvedLaunch = await resolveCodexAcquisitionLaunch(deps, acquireInput)
-    remoteLease = await prepareCodexAcquisitionRemoteWorkspace(acquireInput, deps)
-    const launch = remoteLease
-      ? { ...resolvedLaunch, remoteEnvironment: remoteLease }
+    const workspace = await prepareCodexAcquisitionRemoteWorkspace(
+      acquireInput,
+      deps,
+      resolvedLaunch
+    )
+    remoteLease = workspace
+    const launch = workspace
+      ? { ...resolvedLaunch, remoteEnvironment: workspace, threadConfig: workspace.threadConfig }
       : resolvedLaunch
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined

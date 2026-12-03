@@ -12,9 +12,12 @@ import { detectRemoteHostPlatform } from '../../../ssh/remote-host/ssh-remote-pl
 import { fingerprintOrchestrationPeer } from '../../../runtime/orchestration/federation/environment-transport'
 import { resolveAgentWorkspaceBinding } from '../../../runtime/agent-session/launch/agent-workspace-binding'
 import { startCodexSshExecutor } from './codex-ssh-executor'
+import { remoteWorkspaceWorkerCanReport } from '../../../runtime/orchestration/workers/lifecycle/remote-workspace-worker-completion-authority'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 
 export async function prepareCodexRemoteWorkspace(
-  runtime: Parameters<typeof resolveAgentWorkspaceBinding>[0]['runtime'],
+  runtime: Parameters<typeof resolveAgentWorkspaceBinding>[0]['runtime'] &
+    Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
   location: AgentSessionExecutionLocation,
   sessionId: string
 ) {
@@ -76,6 +79,14 @@ export async function prepareCodexRemoteWorkspace(
       authBearerToken: executor.token,
       cwd: checked.path,
       disconnected: executor.disconnected,
+      authorizeWorkerCompletion: (taskId: string, dispatchId: string) =>
+        remoteWorkspaceWorkerCanReport(
+          runtime.getOrchestrationDb(),
+          sessionId,
+          location,
+          taskId,
+          dispatchId
+        ),
       close: executor.close
     }
   } catch (error) {
