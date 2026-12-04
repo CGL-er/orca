@@ -71,6 +71,12 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         requestedWorktree: params.worktree
       })
       const configured = await resolveFederatedCommandWorker(params, createsWorktree)
+      if (Boolean(configured?.miniServices) !== Boolean(params.miniConnection)) {
+        throw new OrchestrationError(
+          'agent_unconfigured',
+          'The selected worker command and Mini services connection must both opt in.'
+        )
+      }
       const { agent, launch } = configured
         ? {
             agent: undefined,
@@ -201,6 +207,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                   worktree.id,
                   params.taskId,
                   configured,
+                  params.miniConnection,
                   effects
                 )
               : await launchAgent(worktree))

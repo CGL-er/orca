@@ -34,7 +34,7 @@ function upstreamHeaders(envKey) {
   return { authorization: `Bearer ${process.env[envKey]}` }
 }
 
-function compileGrant(profile) {
+function compileGrant(profile, options) {
   if (!/^[a-f0-9]{64}$/.test(profile.tokenSha256)) {
     throw new Error('A profile must contain the SHA-256 digest of its connection token.')
   }
@@ -61,11 +61,23 @@ function compileGrant(profile) {
       methods: ['GET', 'POST', 'DELETE']
     })
   }
+  for (const [name, connect] of Object.entries(options.mcp ?? {})) {
+    routes.set(`/mcp/${serviceName(name)}`, {
+      connect,
+      methods: ['GET', 'POST', 'DELETE']
+    })
+  }
   return {
     routes,
     until,
     active: 0,
-    connection: { model: model.model, api: model.api, mcp: Object.keys(profile.mcp ?? {}) }
+    authorize: options.authorize,
+    abort: new AbortController(),
+    connection: {
+      model: model.model,
+      api: model.api,
+      mcp: [...Object.keys(profile.mcp ?? {}), ...Object.keys(options.mcp ?? {})]
+    }
   }
 }
 
@@ -91,7 +103,7 @@ function copyHeaders(headers, names) {
   )
 }
 
-async function forward(req, res, route) {
+async function forward(req, res, route, signal) {
   const body = req.method === 'POST' ? await readBody(req) : undefined
   if (route.model) {
     let input
@@ -106,15 +118,18 @@ async function forward(req, res, route) {
       return
     }
   }
-  const controller = new AbortController()
-  res.once('close', () => controller.abort())
   const upstream = await fetch(route.url, {
     method: req.method,
     headers: { ...copyHeaders(req.headers, REQUEST_HEADERS), ...route.headers },
     body,
     redirect: 'error',
-    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10 * 60_000)])
+    signal
   })
+  if (upstream.status >= 300 && upstream.status < 400) {
+    await upstream.body?.cancel()
+    res.writeHead(502).end()
+    return
+  }
   res.writeHead(upstream.status, copyHeaders(upstream.headers, RESPONSE_HEADERS))
   res.flushHeaders()
   if (upstream.body) {
@@ -127,27 +142,42 @@ async function forward(req, res, route) {
 export async function serve(config) {
   const origin = loopbackOrigin(config.port)
   const grants = new Map()
-  for (const profile of config.grants) {
+  function grant(profile, options = {}) {
     if (grants.has(profile.tokenSha256)) {
       throw new Error('Each grant needs its own connection token.')
     }
-    grants.set(profile.tokenSha256, compileGrant(profile))
+    const compiled = compileGrant(profile, options)
+    let timer
+    const revoke = () => {
+      if (grants.get(profile.tokenSha256)?.abort === compiled.abort) {
+        grants.delete(profile.tokenSha256)
+      }
+      compiled.abort.abort()
+      clearTimeout(timer)
+    }
+    const delay = compiled.until - Date.now()
+    if (delay <= 0) {
+      return revoke
+    }
+    // Older standalone profiles may place their expiry beyond Node's timer range.
+    timer = delay <= 2_147_483_647 ? setTimeout(revoke, delay) : undefined
+    timer?.unref()
+    grants.set(profile.tokenSha256, { ...compiled, revoke })
+    return revoke
+  }
+  for (const profile of config.grants) {
+    grant(profile)
   }
   async function handle(req, res) {
     const match = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization ?? '')
     const grant = match && grants.get(tokenDigest(match[1]))
-    if (!grant || grant.until <= Date.now()) {
+    if (!grant || grant.until <= Date.now() || req.headers.origin !== undefined) {
       res.writeHead(403).end()
       return
     }
-    if (req.method === 'GET' && req.url === '/connection') {
-      res
-        .writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-        .end(JSON.stringify(grant.connection))
-      return
-    }
+    const discovery = req.method === 'GET' && req.url === '/connection'
     const route = grant.routes.get(req.url)
-    if (!route?.methods.includes(req.method)) {
+    if (!discovery && !route?.methods.includes(req.method)) {
       res.writeHead(404).end()
       return
     }
@@ -156,8 +186,31 @@ export async function serve(config) {
       return
     }
     grant.active += 1
+    const controller = new AbortController()
+    res.once('close', () => controller.abort())
+    const signal = AbortSignal.any([
+      controller.signal,
+      grant.abort.signal,
+      AbortSignal.timeout(10 * 60_000)
+    ])
     try {
-      await forward(req, res, route)
+      if (grant.authorize && !(await grant.authorize())) {
+        res.writeHead(403).end()
+        return
+      }
+      signal.throwIfAborted()
+      if (discovery) {
+        res
+          .writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          .end(JSON.stringify(grant.connection))
+        return
+      }
+      const upstream = route.connect ? await route.connect() : route
+      if (!upstream) {
+        res.writeHead(403).end()
+        return
+      }
+      await forward(req, res, upstream, signal)
     } finally {
       grant.active -= 1
     }
@@ -175,5 +228,16 @@ export async function serve(config) {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', resolve)
   })
-  process.stderr.write(`Remote workspace services listening at ${origin}\n`)
+  return {
+    origin,
+    grant,
+    unref: () => server.unref(),
+    close: () => {
+      for (const entry of grants.values()) {
+        entry.revoke()
+      }
+      server.closeAllConnections()
+      server.close()
+    }
+  }
 }

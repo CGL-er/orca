@@ -63,7 +63,7 @@ Reconnect using `tmux -L project-lane-a attach -t lane-a`. Open the same absolut
 
 ## Connect a harness
 
-`run <connection.json> -- <absolute executable> [args…]` preserves the current directory and replaces itself with the supplied command. It injects `ORCA_WORKER_OPENAI_BASE_URL`, `ORCA_WORKER_API_KEY`, `ORCA_WORKER_MODEL`, `ORCA_WORKER_MODEL_API` and `ORCA_WORKER_MCP_URLS`. The last value is a JSON object of service names to URLs. Authenticate both service types with the connection token. A launcher may map these variables to the harness's native environment or inline configuration. The [OpenCode 1.x fixture launcher](../../tests/tools/remote-workspace/opencode-fixture.mjs) is an example. Disable project overrides or enforce the selected provider in the launch mechanism when the harness permits it. The broker independently rejects model IDs outside the grant. A harness with its own stored configuration may still select a different connection.
+`run <connection.json> -- <absolute executable> [args…]` preserves the current directory and replaces itself with the supplied command. It injects `ORCA_WORKER_OPENAI_BASE_URL`, `ORCA_WORKER_API_KEY`, `ORCA_WORKER_MODEL`, `ORCA_WORKER_MODEL_API` and `ORCA_WORKER_MCP_URLS`. The last value is a JSON object of service names to URLs. Authenticate both service types with the connection token. A launcher may map these variables to the harness's native environment or inline configuration. The [OpenCode launcher](opencode.mjs) accepts `v1` or `v2` followed by the absolute OpenCode executable and its arguments. It configures the selected API and remote MCP routes. Disable project overrides or enforce the selected provider in the launch mechanism when the harness permits it. The broker independently rejects model IDs outside the grant. A harness with its own stored configuration may still select a different connection.
 
 For an ACP harness, run its ACP command through `ssh -T` with the same `run` prefix and the worktree as the working directory. An ACP client may restore its provider session if the harness supports it. A live stdio stream is tied to its SSH connection. A tmux session instead retains an interactive terminal process across client disconnects.
 
@@ -90,6 +90,61 @@ Save `worker-commands.json` in the paired worker host's Orca user data directory
 The host resolves the profile and invokes those arguments in the new terminal. Use a literal readiness marker printed once the process can accept the initial brief. The command must stay in the foreground and accept a bracketed paste plus Enter. The marker gates the initial paste. Task completion uses the existing `worker_done` protocol. Terminal follow-ups use the existing mail notification and `orca orchestration check` protocol.
 
 From the Mini Bot, use `orca worktree create --environment <server> --repo id:<repo> --name <name> --setup skip --json`. Take the exact ID from the result and pass it to `orca orchestration worker-start --on <server> --worktree id:<worktree-id> --agent command:example --item <item> --spec <brief> --json`. The same pairing, Dispatch and worker commands handle follow-ups, stop, read and settlement. The configured command path supports an existing worktree on a paired POSIX host. The receiver selects executable arguments from its own profile file. `--workspace-on` remains the local Codex session with a remote exec-server.
+
+## Use saved Mini settings from a Bot item
+
+Both paired Orca runtimes must support Mini service connections. Save the OpenCode or Pi provider in Mini's Agents settings and make its credential environment variable available to the Mini Orca process. The profile names a model from that provider and the IDs of HTTP MCP servers from Mini's MCP list. Enable host MCP access for the Bot and enable each selected server for the harness and workspace.
+
+Create `worker-mini-services.json` in Mini's Orca user data directory. This is a local operator configuration file. It contains only references and connection settings.
+
+```json
+{
+  "port": 40671,
+  "profiles": {
+    "review": {
+      "botId": "<Bot ID>",
+      "environmentId": "<saved environment ID>",
+      "peerFingerprint": "<base64url SHA-256 of the paired host public key bytes>",
+      "remotePort": 40673,
+      "command": "review",
+      "harness": "opencode",
+      "model": "<saved custom model ID from the structured model catalog>",
+      "mcp": ["<MCP server ID>"],
+      "ttlMinutes": 60
+    }
+  }
+}
+```
+
+The operator can get the environment ID from `orca environment list --json`. The fingerprint is the SHA-256 of the base64-decoded `publicKeyB64` in the paired endpoint's connection offer. The model ID is the opaque ID from Orca's structured model catalog for the selected custom model. Provider names, URLs, API keys, and MCP credentials are read from Mini when Orca issues the connection. Set `mcp` to an empty array for model-only access. The MCP server's existing privileges apply to its route.
+
+Put the following command in the worker host's `worker-commands.json`. Use the interactive program and a readiness marker emitted by your installed launcher. OpenCode is one example. The `run-env` launcher also supports any program that reads the connection environment described above.
+
+```json
+{
+  "review": {
+    "argv": [
+      "/opt/node/bin/node",
+      "/opt/remote-workspace/remote-workspace.mjs",
+      "run-env",
+      "--",
+      "/opt/node/bin/node",
+      "/opt/remote-workspace/opencode.mjs",
+      "v1",
+      "/opt/bin/opencode"
+    ],
+    "ready": "<input-ready marker>",
+    "miniServices": true
+  }
+}
+```
+
+Open the same SSH reverse forward shown above. Mini Orca starts its loopback listener on the first eligible dispatch. The paired call carries the remote port and a short-lived token into the worker's environment. Keep the same two ports when restoring SSH forwarding. The original PTY and worktree continue until the Dispatch settles or the connection expires. A new start issues a fresh grant.
+
+```sh
+orca orchestration worker-start --on worker-host --worktree id:<worktree-id> \
+  --agent command:review --mini-services review --item <number> --spec-file brief.md
+```
 
 ## Reproduce the isolated checks
 
