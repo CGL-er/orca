@@ -121,6 +121,8 @@ export async function createStructuredWorkerSession(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  workspaceServer?: string
+  expectedRemoteBinding?: AgentSessionRecord['location']['workspaceBinding']
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
 }): Promise<{
@@ -160,6 +162,9 @@ export async function createStructuredWorkerSession(args: {
         payloadFingerprint: ''
       },
       worktree: `id:${args.worktreeId}`,
+      ...(args.workspaceServer
+        ? { workspaceServer: args.workspaceServer, publishTab: false as const }
+        : {}),
       agent: args.agent,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
@@ -177,6 +182,18 @@ export async function createStructuredWorkerSession(args: {
     }
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
+    if (
+      args.expectedRemoteBinding &&
+      (record.location.workspaceBinding?.hostId !== args.expectedRemoteBinding.hostId ||
+        record.location.workspaceBinding.peerFingerprint !==
+          args.expectedRemoteBinding.peerFingerprint ||
+        record.location.workspaceBinding.instanceId !== args.expectedRemoteBinding.instanceId)
+    ) {
+      throw new OrchestrationError(
+        'agent_unconfigured',
+        'Remote workspace identity changed before the worker started. No task was sent.'
+      )
+    }
     if (!record || !structuredWorkerHostScope(record.location)) {
       throw new OrchestrationError(
         'agent_unconfigured',

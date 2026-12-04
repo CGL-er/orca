@@ -2,6 +2,7 @@ import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/l
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
+  REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
@@ -28,7 +29,9 @@ export function agentSessionRecordIdentityFields(
     identity.options ?? {}
   const conversationName = normalizeAgentSessionConversationName(identity.conversationName)
   return {
-    schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
+    schemaVersion: identity.location.workspaceBinding
+      ? REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION
+      : AGENT_SESSION_RECORD_SCHEMA_VERSION,
     sessionId: identity.sessionId,
     location: identity.location,
     provider: identity.provider,

@@ -44,10 +44,20 @@ describe('worker-start --item --on', () => {
     expect(callServer).not.toHaveBeenCalled()
   })
 
-  it('is refused by the ordinary start', async () => {
-    await expect(startWorker(WorkerStartParams.parse(params), ctx)).rejects.toMatchObject({
-      code: 'invalid_argument',
-      message: expect.stringContaining("--item can't be combined with --on")
-    })
+  it('checks item authority before contacting the paired server', async () => {
+    const error = new Error('item authority denied')
+    const checked = {
+      ...runtime,
+      bots: {
+        assertEnabled: () => {
+          throw error
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission stops at assertEnabled.
+    const denied = { runtime: checked } as unknown as RpcContext
+    await expect(startWorker(WorkerStartParams.parse(params), denied)).rejects.toBe(error)
+    expect(resolveServer).not.toHaveBeenCalled()
+    expect(callServer).not.toHaveBeenCalled()
   })
 })

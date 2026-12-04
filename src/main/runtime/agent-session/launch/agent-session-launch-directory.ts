@@ -20,6 +20,7 @@ export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  resolveRemoteLaunchDirectory?: (sessionId: string) => Promise<string>
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -41,6 +42,12 @@ export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
   record: AgentSessionRecord
 ): Promise<string> {
+  if (record.location.workspaceBinding) {
+    if (!deps.resolveRemoteLaunchDirectory) {
+      throw new Error('Remote workspace launch directory is unavailable')
+    }
+    return deps.resolveRemoteLaunchDirectory(record.sessionId)
+  }
   const pinned = agentSessionPinnedLaunchDirectory(record)
   if (pinned !== undefined) {
     if (!(await isDirectory(pinned))) {

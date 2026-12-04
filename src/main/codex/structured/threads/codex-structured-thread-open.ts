@@ -69,6 +69,26 @@ function shellEnvironmentSetConfig(
   )
 }
 
+function assertCodexRemoteThread(
+  thread: unknown,
+  remote: { environmentId: string; cwd: string }
+): void {
+  const environments =
+    typeof thread === 'object' && thread !== null && 'environments' in thread
+      ? thread.environments
+      : null
+  const primary = Array.isArray(environments) && environments.length === 1 ? environments[0] : null
+  if (
+    primary?.environmentId !== remote.environmentId ||
+    primary.cwd !== remote.cwd ||
+    !Array.isArray(primary.runtimeWorkspaceRoots) ||
+    primary.runtimeWorkspaceRoots.length !== 1 ||
+    primary.runtimeWorkspaceRoots[0] !== remote.cwd
+  ) {
+    throw new Error('Codex did not confirm the selected remote workspace')
+  }
+}
+
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request'>,
   launch: {
@@ -82,12 +102,33 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    remoteEnvironment?: {
+      environmentId: string
+      execServerUrl: string
+      authBearerToken: string
+      cwd: string
+    }
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
   signal?: AbortSignal
 ): Promise<CodexOpenedThread> {
+  if (launch.remoteEnvironment) {
+    const { environmentId, execServerUrl, authBearerToken } = launch.remoteEnvironment
+    throwIfSignalAborted(signal)
+    await connection.request(
+      'environment/add',
+      { environmentId, execServerUrl, authBearerToken },
+      { timeoutMs }
+    )
+    throwIfSignalAborted(signal)
+    await connection.request('environment/info', { environmentId }, { timeoutMs })
+  }
   const resumeThreadId = launch.resumeThreadId
+  const remote = launch.remoteEnvironment
+  const environments = remote
+    ? [{ environmentId: remote.environmentId, cwd: remote.cwd }]
+    : undefined
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
   const threadSettings = {
     cwd: launch.cwd,
@@ -100,6 +141,7 @@ export async function openCodexThread(
       'thread/start',
       {
         ...threadSettings,
+        ...(environments ? { environments } : {}),
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.model ? { model: launch.model } : {}),
@@ -198,6 +240,27 @@ export async function openCodexThread(
     typeof result.thread === 'object' && result.thread !== null
       ? (result.thread as Record<string, unknown>)
       : {}
+  if (remote) {
+    if (resumeThreadId && supersededThreadId === undefined) {
+      // Resume selects default environments. Restore the binding before admitting new turns.
+      throwIfSignalAborted(signal)
+      await connection.request('thread/settings/update', { threadId, environments }, { timeoutMs })
+      throwIfSignalAborted(signal)
+      const confirmed = await connection.request(
+        'thread/read',
+        { threadId, includeTurns: false },
+        { timeoutMs }
+      )
+      assertCodexRemoteThread(
+        typeof confirmed === 'object' && confirmed !== null && 'thread' in confirmed
+          ? confirmed.thread
+          : null,
+        remote
+      )
+    } else {
+      assertCodexRemoteThread(thread, remote)
+    }
+  }
   if (launch.modelProvider && result.modelProvider !== launch.modelProvider) {
     throw new Error('Codex did not confirm the selected provider; no message was sent')
   }

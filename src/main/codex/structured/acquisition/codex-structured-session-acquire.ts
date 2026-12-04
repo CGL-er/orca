@@ -8,7 +8,6 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
@@ -38,7 +37,11 @@ import type { deliverCodexServerRequest } from '../session-lifecycle/codex-struc
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
-import { acquiredCodexModel } from '../launch/codex-custom-provider-routing'
+import {
+  prepareCodexAcquisitionRemoteWorkspace,
+  releaseCodexAcquisitionRemoteWorkspace
+} from '../remote/codex-remote-acquisition'
+import { resolveCodexAcquisitionLaunch } from './codex-structured-acquisition-launch'
 
 export async function acquireCodexStructuredSession(input: {
   input: StructuredAgentSessionAcquireInput
@@ -79,6 +82,7 @@ export async function acquireCodexStructuredSession(input: {
       )
   )
   let account: AgentSessionAccountKind | undefined
+  let remoteLease: Awaited<ReturnType<NonNullable<typeof deps.prepareRemoteWorkspace>>> | undefined
   // Frame row identities include this generation.
   const acquisitionGeneration = mintCodexAcquisitionGeneration(deps)
   acquisitions.endings.admit(sessionId, acquisitionGeneration)
@@ -119,18 +123,16 @@ export async function acquireCodexStructuredSession(input: {
       throw new Error(`codex app-server for session ${sessionId} could not be stopped`)
     }
     acquisitions.assertCurrent(sessionId, attempt)
-    const resolvedLaunch = await deps
-      .resolveLaunch({
-        identity: acquireInput.identity,
-        spawnToken: acquireInput.spawnToken,
-        ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
-      })
-      .catch((error: unknown) => {
-        throw launchPreparationFailure(error)
-      })
-    const { model: _savedNextModel, ...launchSettings } = resolvedLaunch
-    const model = acquiredCodexModel(resolvedLaunch, acquireInput.options)
-    const launch = { ...launchSettings, ...(model ? { model } : {}) }
+    const resolvedLaunch = await resolveCodexAcquisitionLaunch(deps, acquireInput)
+    const workspace = await prepareCodexAcquisitionRemoteWorkspace(
+      acquireInput,
+      deps,
+      resolvedLaunch
+    )
+    remoteLease = workspace
+    const launch = workspace
+      ? { ...resolvedLaunch, remoteEnvironment: workspace, threadConfig: workspace.threadConfig }
+      : resolvedLaunch
     acquisitions.assertCurrent(sessionId, attempt)
     account = launch.codexHome ? deps.resolveAccountKind?.(launch.codexHome) : undefined
     const startup = { attempt, signal: acquireInput.signal }
@@ -255,6 +257,7 @@ export async function acquireCodexStructuredSession(input: {
       acquisition.prompts.clear()
       acquisition.drain()
       translator?.dispose()
+      releaseCodexAcquisitionRemoteWorkspace(remoteLease, deps, sessionId)
     }
     attempt.open = (openInput) =>
       openCodexStructuredSession(
@@ -280,6 +283,7 @@ export async function acquireCodexStructuredSession(input: {
       )
     return { process, acquisitionGeneration, ...codexLaunchedAccountHome(launch) }
   } catch (error) {
+    await remoteLease?.close()
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {
       return await closeFailedCodexAcquisition({

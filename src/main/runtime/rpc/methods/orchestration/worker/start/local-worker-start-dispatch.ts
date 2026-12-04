@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentSessionExecutionLocation } from '../../../../../../../shared/agent-session/lifecycle/agent-session-location'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import {
   reusedWorkerLaunchReceipt,
@@ -36,7 +37,8 @@ export function createLocalWorkerStartDispatch(
     resolvedWorktreeId,
     repoSelector,
     agent,
-    launchReceipt
+    launchReceipt,
+    expectedRemoteBinding
   }: {
     params: WorkerStartInput
     requestedWorktree: string
@@ -46,6 +48,7 @@ export function createLocalWorkerStartDispatch(
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
+    expectedRemoteBinding?: AgentSessionExecutionLocation['workspaceBinding']
   }
 ) {
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
@@ -86,6 +89,9 @@ export function createLocalWorkerStartDispatch(
     : []
   const startOptions = {
     worktree: requestedWorktree,
+    ...(params.workspaceServer
+      ? { workspaceServer: params.workspaceServer, workspaceBinding: expectedRemoteBinding }
+      : {}),
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
     name: params.name ?? null,

@@ -1,3 +1,7 @@
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { waitForConfiguredWorker } from './federated-command-worker'
+import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
+import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -27,11 +31,11 @@ function recordStage(args: FederationSetupStageArgs, stage: string): void {
   })
 }
 
-export function persistFederatedReadinessStage(args: FederationSetupStageArgs): void {
+function persistFederatedReadinessStage(args: FederationSetupStageArgs): void {
   recordStage(args, 'terminal_readying')
 }
 
-export function persistFederatedSetupSpawnFailure(args: FederationSetupStageArgs): boolean {
+function persistFederatedSetupSpawnFailure(args: FederationSetupStageArgs): boolean {
   if (args.setup.startupPolicy !== 'wait-for-setup' || args.setup.state !== 'spawn_failed') {
     return false
   }
@@ -39,7 +43,7 @@ export function persistFederatedSetupSpawnFailure(args: FederationSetupStageArgs
   return true
 }
 
-export function persistFederatedSetupWaitOutcome(
+function persistFederatedSetupWaitOutcome(
   args: FederationSetupStageArgs & { wait: { satisfied: boolean; status: string } }
 ): void {
   applyWaitForSetupOutcome(args.setup, args.effects, args.wait)
@@ -97,4 +101,48 @@ export function monitorFederatedSetup(
       })
     })
     .catch(() => undefined)
+}
+
+export async function waitForFederatedWorkerReady(
+  args: FederationSetupStageArgs & {
+    runtime: OrcaRuntimeService
+    readyMarker?: string
+    terminalCreation?: RuntimeTerminalCreate
+    agent?: Parameters<typeof waitForWorkerAgentReady>[2]['agent']
+    reusesTerminal: boolean
+    timeoutMs: number
+    onStage: (stage: 'setup_start' | 'agent_readiness' | 'setup_wait') => void
+  }
+) {
+  if (persistFederatedSetupSpawnFailure(args)) {
+    args.onStage('setup_start')
+    throw new Error('Setup terminal failed to start before the gated agent launch.')
+  }
+  persistFederatedReadinessStage(args)
+  args.onStage('agent_readiness')
+  const { runtime, terminalHandle, terminalCreation, timeoutMs } = args
+  if (args.readyMarker) {
+    if (!terminalCreation) {
+      throw new Error('The configured worker did not start a terminal.')
+    }
+    return waitForConfiguredWorker(runtime, terminalCreation, args.readyMarker, timeoutMs)
+  }
+  const wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
+    agent: args.agent,
+    reusesTerminal: args.reusesTerminal,
+    creation: terminalCreation,
+    timeoutMs
+  })
+  persistFederatedSetupWaitOutcome({ ...args, wait })
+  if (!wait.satisfied) {
+    if (args.setup.state === 'failed') {
+      args.onStage('setup_wait')
+    }
+    throw new Error(
+      wait.blockedReason
+        ? await agentStartupBlockedMessage(runtime, terminalHandle, wait.blockedReason)
+        : `Agent did not become ready (${wait.status}).`
+    )
+  }
+  return undefined
 }

@@ -18,6 +18,7 @@ import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-se
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
+import type { prepareCodexRemoteWorkspace } from '../../../codex/structured/remote/codex-remote-workspace'
 import type { AgentCustomProvider } from '../../../../shared/agent-session/options/agent-custom-provider'
 import type { CodexCustomProvider } from '../../../../shared/agent-session/options/codex-custom-provider'
 
@@ -35,6 +36,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  prepareCodexRemoteWorkspace?: (
+    location: Parameters<typeof prepareCodexRemoteWorkspace>[1],
+    sessionId: string
+  ) => ReturnType<typeof prepareCodexRemoteWorkspace>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string

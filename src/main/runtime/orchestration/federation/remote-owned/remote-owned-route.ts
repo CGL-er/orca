@@ -132,7 +132,7 @@ async function routeServerCall(
   ctx: RpcContext,
   on: string
 ): Promise<Routed> {
-  // A chat named by its session ID, or a bot item's start, is refused by the ordinary start before any server is asked.
+  // A bot item's start keeps its Dispatch on this host, where the item can link it.
   if (
     !SERVER_CALLS.has(request.method) ||
     isSessionAddress(values.terminal) ||

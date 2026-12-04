@@ -16,7 +16,19 @@ import {
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 export type { AgentSessionForkedFrom }
-import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  isAgentSessionExecutionLocation,
+  type AgentSessionExecutionLocation
+} from './agent-session-location'
+export {
+  agentSessionScopeKey,
+  agentSessionExecutionLocationsEqual,
+  isAgentSessionExecutionLocation
+} from './agent-session-location'
+export type {
+  AgentSessionExecutionLocation,
+  AgentSessionWorkspaceKind
+} from './agent-session-location'
 import { isAgentSessionConversationCommandRecord } from '../conversation-context/agent-session-conversation-command'
 import type { AgentSessionConversationCommandRecord } from '../conversation-context/agent-session-conversation-command'
 import {
@@ -40,17 +52,7 @@ import {
 import type { AgentSessionRunPlacement } from './agent-session-run-placement'
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
-
-export type AgentSessionWorkspaceKind = 'git-worktree' | 'folder'
-
-/** WSL shares the local host id but has a distinct filesystem, account root and process namespace; isolate sessions from native twins. */
-export type AgentSessionExecutionLocation = {
-  executionHostId: ExecutionHostId
-  /** Distro name when the provider runs inside WSL; null for native and remote hosts. */
-  wslDistro: string | null
-  workspaceId: string
-  workspaceKind: AgentSessionWorkspaceKind
-}
+export const REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION = 3 as const
 
 /** Provider launch environment captured by the host when the session is created. */
 export type AgentSessionLaunchEnv = Record<string, string>
@@ -108,7 +110,9 @@ export type AgentSessionLease = {
 }
 
 export type AgentSessionRecord = {
-  schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
+  schemaVersion:
+    | typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
+    | typeof REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation
   /** The agent this session names, whether this build can run it or not. */
@@ -168,38 +172,6 @@ const isBoundedString = (value: unknown, max: number): value is string =>
 
 export const isAgentSessionId = (value: unknown): value is string =>
   typeof value === 'string' && SESSION_ID_PATTERN.test(value)
-
-/** NUL cannot occur in a host id, distro name, or workspace id, so no component can forge a join. */
-
-/** Separate native/WSL/SSH workspace copies so one host cannot adjudicate another's lease. */
-export function agentSessionScopeKey(location: AgentSessionExecutionLocation): string {
-  return [location.executionHostId, location.wslDistro ?? '', location.workspaceId].join('\u0000')
-}
-
-export function agentSessionExecutionLocationsEqual(
-  left: AgentSessionExecutionLocation,
-  right: AgentSessionExecutionLocation
-): boolean {
-  return (
-    agentSessionScopeKey(left) === agentSessionScopeKey(right) &&
-    left.workspaceKind === right.workspaceKind
-  )
-}
-
-export function isAgentSessionExecutionLocation(
-  value: unknown
-): value is AgentSessionExecutionLocation {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const location = value as Partial<AgentSessionExecutionLocation>
-  return (
-    isBoundedString(location.executionHostId, MAX_ID_LENGTH) &&
-    (location.wslDistro === null || isBoundedString(location.wslDistro, MAX_ID_LENGTH)) &&
-    isBoundedString(location.workspaceId, MAX_ID_LENGTH) &&
-    (location.workspaceKind === 'git-worktree' || location.workspaceKind === 'folder')
-  )
-}
 
 export function isAgentSessionProcessIdentity(
   value: unknown
@@ -314,9 +286,12 @@ export function isPersistedAgentSessionObservationRecord(
   const record = value
   if (
     !(
-      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      (record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION ||
+        record.schemaVersion === REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION) &&
       isAgentSessionId(record.sessionId) &&
       isAgentSessionExecutionLocation(record.location) &&
+      (record.schemaVersion === REMOTE_WORKSPACE_SESSION_RECORD_SCHEMA_VERSION) ===
+        (record.location.workspaceBinding !== undefined) &&
       isStructuredAgentId(record.provider) &&
       isAgentSessionAccountHome(record.accountHome) &&
       isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&

@@ -1,6 +1,7 @@
-import type {
-  AgentSessionExecutionLocation,
-  AgentSessionRecord
+import {
+  agentSessionExecutionLocationsEqual,
+  type AgentSessionExecutionLocation,
+  type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -89,10 +90,8 @@ export class StructuredAgentSessionStatusOwnership {
     const subject = this.subjects.get(sessionId)
     return (
       this.landed.has(sessionId) &&
-      subject?.executionHostId === location.executionHostId &&
-      subject.wslDistro === location.wslDistro &&
-      subject.workspaceId === location.workspaceId &&
-      subject.workspaceKind === location.workspaceKind
+      subject !== undefined &&
+      agentSessionExecutionLocationsEqual(subject, location)
     )
   }
 

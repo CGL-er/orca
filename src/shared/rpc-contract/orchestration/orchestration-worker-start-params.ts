@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import { WORKER_MINI_SERVICES_NAME } from '../../orchestration/workers/worker-mini-services'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -21,6 +22,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,
+      workspaceServer: OptionalString,
+      miniServices: z.string().regex(WORKER_MINI_SERVICES_NAME).optional(),
       run: OptionalString,
       from: requiredString('Missing --from'),
       worktree: OptionalString,

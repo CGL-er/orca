@@ -34,6 +34,7 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
+import { resolveAgentWorkspaceBinding } from '../../../../../agent-session/launch/agent-workspace-binding'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
 
@@ -49,6 +50,8 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  workspaceServer?: string
+  expectedRemoteBinding?: { hostId: string; peerFingerprint: string; instanceId: string }
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
@@ -75,7 +78,24 @@ export async function chooseWorkerFollowUpPlacement(
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
   const wasOpen = structured && !released(found) && chatTabOpen(db, found)
-  const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
+  const options = parseStartOptions(worker.start_options)
+  const workspace =
+    options.workspaceServer && options.workspaceBinding
+      ? await resolveAgentWorkspaceBinding({
+          runtime,
+          worktree: `id:${worktreeId}`,
+          workspaceServer: options.workspaceServer,
+          expected: {
+            worktreeId,
+            peerFingerprint: options.workspaceBinding.peerFingerprint,
+            instanceId: options.workspaceBinding.instanceId
+          }
+        })
+          .then((result) =>
+            result.workspaceHost === options.workspaceBinding?.hostId ? result : null
+          )
+          .catch(() => null)
+      : await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
       'worker_workspace_gone',
@@ -83,7 +103,6 @@ export async function chooseWorkerFollowUpPlacement(
       { effectsApplied: false }
     )
   }
-  const options = parseStartOptions(worker.start_options)
   const resource = found && (releaseInProgress(found) ? await settledRelease(db, found) : found)
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {
@@ -109,6 +128,8 @@ export async function chooseWorkerFollowUpPlacement(
     return {
       delivery: 'reopened',
       worktreeId,
+      ...(options.workspaceServer ? { workspaceServer: options.workspaceServer } : {}),
+      ...(options.workspaceBinding ? { expectedRemoteBinding: options.workspaceBinding } : {}),
       ...(options.agent ? { agent: options.agent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
         ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
@@ -142,6 +163,8 @@ export async function chooseWorkerFollowUpPlacement(
   return {
     delivery: 'started_fresh',
     worktreeId,
+    ...(options.workspaceServer ? { workspaceServer: options.workspaceServer } : {}),
+    ...(options.workspaceBinding ? { expectedRemoteBinding: options.workspaceBinding } : {}),
     agent: options.agent,
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),

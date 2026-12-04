@@ -4,6 +4,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 
 const EARLIER_WORK_CLIP = 2_000
 
@@ -28,12 +29,38 @@ export function parseStartOptions(raw: string): {
   agent?: string
   model?: string
   effort?: string
+  workspaceServer?: string
+  workspaceBinding?: { hostId: string; peerFingerprint: string; instanceId: string }
 } {
   const parsed = parseRecordedWorkerLaunchOptions(raw)
+  const rawOptions = parseJson(raw)
+  const remote = z
+    .object({
+      workspaceServer: z.string().min(1),
+      workspaceBinding: z.object({
+        hostId: z.string().min(1),
+        peerFingerprint: z.string().min(1),
+        instanceId: z.string().min(1)
+      })
+    })
+    .safeParse(rawOptions)
+  if (
+    !remote.success &&
+    rawOptions &&
+    typeof rawOptions === 'object' &&
+    ('workspaceServer' in rawOptions || 'workspaceBinding' in rawOptions)
+  ) {
+    throw new OrchestrationError(
+      'worker_workspace_gone',
+      'The remote workspace binding is incomplete; no follow-up was sent.',
+      { effectsApplied: false }
+    )
+  }
   return {
     agent: isTuiAgent(parsed.agent) ? parsed.agent : undefined,
     model: parsed.model,
-    effort: parsed.effort
+    effort: parsed.effort,
+    ...(remote.success ? remote.data : {})
   }
 }
 

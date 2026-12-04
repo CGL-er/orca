@@ -27,6 +27,7 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from '../launch/worker-launch-preferences'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
+import type { AgentSessionExecutionLocation } from '../../../../../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -61,6 +62,7 @@ type WorkerAgentPlacementArgs = {
   orchestrationRunId: string
   /** The already-resolved placement, present only when this start does not create one. */
   resolvedWorktree: PlacedWorktree | undefined
+  expectedRemoteBinding?: AgentSessionExecutionLocation['workspaceBinding']
   /** Decided before the dispatch record; for an existing worktree, already settled on its host. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
@@ -265,6 +267,10 @@ function workerSurfaceFactory(
         agent,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
+        ...(args.params.workspaceServer ? { workspaceServer: args.params.workspaceServer } : {}),
+        ...(args.expectedRemoteBinding
+          ? { expectedRemoteBinding: args.expectedRemoteBinding }
+          : {}),
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects
       })
@@ -276,6 +282,9 @@ function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (args.params.workspaceServer) {
+        throw new Error('Remote workspace requires a structured Codex session')
+      }
       recordSurfaceStage(worktreeId)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,

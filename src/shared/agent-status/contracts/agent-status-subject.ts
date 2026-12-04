@@ -1,5 +1,6 @@
 import {
   isAgentSessionId,
+  isAgentSessionExecutionLocation,
   type AgentSessionExecutionLocation
 } from '../../agent-session/lifecycle/agent-session-record'
 import { isAgentStatusRunId, type AgentStatusRunId } from './agent-status-run'
@@ -37,7 +38,8 @@ type AgentStatusSubjectKeyTuple = readonly [
   wslDistro: string | null,
   workspaceId: string,
   workspaceKind: AgentStatusExecutionScope['workspaceKind'],
-  identity: string
+  identity: string,
+  workspaceBinding?: AgentStatusExecutionScope['workspaceBinding']
 ]
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -74,18 +76,36 @@ function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecut
   ) {
     return null
   }
-  return {
+  const scope = {
     executionHostId: parsedHost.id,
     wslDistro: record.wslDistro,
     workspaceId: record.workspaceId,
-    workspaceKind: record.workspaceKind
+    workspaceKind: record.workspaceKind,
+    ...(record.workspaceBinding === undefined ? {} : { workspaceBinding: record.workspaceBinding })
   }
+  if (!isAgentSessionExecutionLocation(scope)) {
+    return null
+  }
+  if (
+    scope.workspaceBinding &&
+    (!isRecord(record.workspaceBinding) ||
+      !hasExactKeys(record.workspaceBinding, ['hostId', 'peerFingerprint', 'instanceId']))
+  ) {
+    return null
+  }
+  return scope
 }
 
 export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecutionScope | null {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['executionHostId', 'wslDistro', 'workspaceId', 'workspaceKind'])
+    !hasExactKeys(value, [
+      'executionHostId',
+      'wslDistro',
+      'workspaceId',
+      'workspaceKind',
+      ...(value.workspaceBinding === undefined ? [] : ['workspaceBinding'])
+    ])
   ) {
     return null
   }
@@ -137,6 +157,7 @@ export function parseAgentStatusSubject(value: unknown): AgentStatusSubject | nu
       'wslDistro',
       'workspaceId',
       'workspaceKind',
+      ...(value.workspaceBinding === undefined ? [] : ['workspaceBinding']),
       'sessionId'
     ]) &&
     isAgentSessionId(value.sessionId)
@@ -153,14 +174,15 @@ function subjectKeyTuple(subject: AgentStatusSubject): AgentStatusSubjectKeyTupl
       : subject.kind === 'pty'
         ? subject.paneKey
         : subject.sessionId
-  return [
+  const base = [
     subject.kind,
     subject.executionHostId,
     subject.wslDistro,
     subject.workspaceId,
     subject.workspaceKind,
     identity
-  ]
+  ] as const
+  return subject.workspaceBinding ? [...base, subject.workspaceBinding] : base
 }
 
 // Stored subjects are frozen, and the status store keys every record by one on each mutation.
@@ -193,10 +215,14 @@ export function deserializeAgentStatusSubject(value: string): AgentStatusSubject
   } catch {
     return null
   }
-  if (!Array.isArray(tuple) || tuple.length !== 6) {
+  if (!Array.isArray(tuple) || (tuple.length !== 6 && tuple.length !== 7)) {
     return null
   }
-  const [kind, executionHostId, wslDistro, workspaceId, workspaceKind, identity] = tuple
+  const [kind, executionHostId, wslDistro, workspaceId, workspaceKind, identity, workspaceBinding] =
+    tuple
+  if (workspaceBinding !== undefined && kind !== 'structured-session') {
+    return null
+  }
   if (kind === 'pty-run') {
     return parseAgentStatusSubject({
       kind,
@@ -224,6 +250,7 @@ export function deserializeAgentStatusSubject(value: string): AgentStatusSubject
       wslDistro,
       workspaceId,
       workspaceKind,
+      ...(workspaceBinding === undefined ? {} : { workspaceBinding }),
       sessionId: identity
     })
   }

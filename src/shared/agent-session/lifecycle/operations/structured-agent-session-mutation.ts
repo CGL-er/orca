@@ -47,6 +47,7 @@ export function structuredAgentSessionDomainFingerprint(input: {
 export function structuredAgentSessionCreateFingerprint(input: {
   sessionId: string
   worktree: string
+  workspaceServer?: string
   agent: StructuredAgentId
   forkFrom?: StructuredAgentSessionForkSource
   resumeFrom?: StructuredAgentSessionResumeSource
@@ -60,6 +61,7 @@ export function structuredAgentSessionCreateFingerprint(input: {
     sessionId: input.sessionId,
     fields: {
       worktree: input.worktree,
+      workspaceServer: input.workspaceServer,
       agent: input.agent,
       // Dropping undefined preserves blank-create digests; resume intent must not replay as blank create.
       resumeFrom: input.resumeFrom,

@@ -106,6 +106,7 @@ async function resolveAndCommitStructuredAgentSessionCreate(
         },
         envelope: params.envelope,
         worktree: params.worktree,
+        ...(params.workspaceServer ? { workspaceServer: params.workspaceServer } : {}),
         agent: params.agent,
         caller: callerFor(ctx),
         structuredAgentCliSourceEvidence: ctx.structuredAgentCliSourceEvidence,
@@ -162,7 +163,11 @@ export async function handleStructuredAgentSessionCreateSupport(
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } =
-    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
+    await ctx.runtime.getStructuredAgentSessionCreateSupport(
+      params.worktree,
+      params.agent,
+      params.workspaceServer ? { workspaceServer: params.workspaceServer } : undefined
+    )
   if (support.supported && params.resumeFrom) {
     // Create refuses the same writer and folder; asked here, the client refuses before it closes or opens anything.
     await Promise.all([
