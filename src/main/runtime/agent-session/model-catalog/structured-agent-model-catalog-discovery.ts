@@ -32,6 +32,7 @@ export function codexModelCatalogDiscovery({
       resolveAccountKind: deps.resolveCodexAccountKind,
       ...(deps.runCodexCatalogSession ? { runSession: deps.runCodexCatalogSession } : {}),
       resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
+      resolveCustomProviders: deps.resolveCodexCustomProviders,
       ...(deps.prepareCodexCatalogProbeHome
         ? { prepareHome: deps.prepareCodexCatalogProbeHome }
         : {}),

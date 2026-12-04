@@ -1348,7 +1348,36 @@
       "defaultAgentTitle": "Default agent",
       "defaultAgentAuto": "Auto",
       "newAgentsTitle": "New agents",
-      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice."
+      "defaultSurfaceServerDescription": "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+      "providers": {
+        "updateFailed": "Could not update providers on {{host}}.",
+        "title": "Providers",
+        "description": "Providers belong to {{host}}. Credentials are read from that host’s environment.",
+        "add": "Add provider",
+        "unsupported": "Update Orca on this host to manage providers.",
+        "empty": "No custom providers. Agents use their existing configuration by default.",
+        "providerDescription": "{{url}} · {{agent}}",
+        "codex": "Codex",
+        "pi": "Pi",
+        "opencode": "OpenCode",
+        "edit": "Edit",
+        "invalid": "Enter a name, an HTTP or HTTPS URL without credentials, an environment variable name, and at least one unique model ID.",
+        "editTitle": "Edit provider",
+        "addTitle": "Add provider",
+        "dialogDescription": "Set the key in the execution host’s environment; enter its variable name here, not the key.",
+        "name": "Name",
+        "url": "Base URL",
+        "env": "Credential environment variable",
+        "models": "Model IDs, one per line",
+        "confirmRemove": "Confirm removal",
+        "remove": "Remove",
+        "save": "Save",
+        "agent": "Agent",
+        "api": "API protocol",
+        "openaiCompletions": "OpenAI Chat Completions",
+        "openaiResponses": "OpenAI Responses",
+        "anthropicMessages": "Anthropic Messages"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",
@@ -27117,6 +27146,10 @@
     },
     "messageTime": {
       "yesterday": "Yesterday {{time}}"
+    },
+    "provider": {
+      "newChatRequired": "Changing provider starts a new chat.",
+      "newChat": "New chat"
     }
   },
   "quitAndStopAllSessions": {

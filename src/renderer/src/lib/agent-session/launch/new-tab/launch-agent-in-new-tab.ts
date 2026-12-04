@@ -32,6 +32,7 @@ import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-
 import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
+import { codexProviderLaunch } from './codex-provider-launch'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
 
 /**
@@ -114,6 +115,10 @@ function openAgentInNewTab(
     )
   }
   const { plan } = route
+  const customCodexModel = codexProviderLaunch.has(args)
+  if (customCodexModel && plan?.route !== 'structured-native-chat') {
+    return codexProviderLaunch.refuse(args, notify, notifyFailure)
+  }
   if (plan?.route === 'structured-native-chat') {
     const structured = launchStructuredAgentFromNewTab({
       plan,
@@ -121,7 +126,11 @@ function openAgentInNewTab(
       ...(args.focusIntent ? { focusIntent: args.focusIntent } : {}),
       ...(groupId ? { groupId } : {}),
       ...(beforeSurfaceOpen ? { beforeSurfaceOpen } : {}),
-      ...(args.onStructuredHostDeclined ? { onHostDeclined: args.onStructuredHostDeclined } : {}),
+      ...(customCodexModel
+        ? { onHostDeclined: codexProviderLaunch.declined }
+        : args.onStructuredHostDeclined
+          ? { onHostDeclined: args.onStructuredHostDeclined }
+          : {}),
       // The host's "no" opens this same launch as a terminal, with the caller's arguments.
       openTerminal: (terminalPlan, terminalActivate) =>
         launchAgentInNewTabWithOutcome(

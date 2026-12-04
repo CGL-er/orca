@@ -7,7 +7,6 @@ import {
   type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
@@ -49,10 +48,12 @@ import {
   PI_BOT_TOOLS_EXTENSION_SOURCE,
   piBotToolsConfig
 } from '../../../bots/bot-tools-pi'
+import { preparePiCustomProvider, type PiCustomProviderBinding } from './pi-custom-provider'
 import { writePiExtensionFile } from './pi-extension-file'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
+  customProvider?: PiCustomProviderBinding
   replacement?: 'unsaved' | 'restore-failed'
   /** Conversation files, newest first; empty for a new conversation. */
   lineage?: readonly string[]
@@ -60,6 +61,7 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   shrinksImages?: true
 }
 export type PiRpcLaunchPartDeps = {
+  resolveCustomProviders?: () => unknown
   resolveCommand?: typeof resolveCliCommand
   probeVersion?: AgentCliVersionReader
   resolveFullAccess?: () => boolean
@@ -199,6 +201,12 @@ export function piRpcLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld('pi', launchVersion)
     }
+    const custom = await preparePiCustomProvider({
+      model: record.options?.model,
+      providers: deps.resolveCustomProviders?.(),
+      directory: deps.dataDirectory,
+      baseEnvironment: basis.baseEnvironment
+    })
     const visuals = await basis.visuals()
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
@@ -235,6 +243,12 @@ export function piRpcLaunchPart(
         command,
         prefixArgs,
         fullAccess: deps.resolveFullAccess?.() ?? true,
+        ...(custom
+          ? {
+              customProvider: custom.binding,
+              extraArgs: ['--extension', custom.extension]
+            }
+          : {}),
         previous,
         ...(sessionFile || forkFile
           ? { lineage: piConversationFiles(record.providerHandleChain) }
@@ -263,7 +277,10 @@ export function piRpcLaunchPart(
           ? { shrinksImages: true as const }
           : {})
       },
-      ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
+      ...withPiVisualsEnv(
+        withSessionMcpToolsEnv(withoutPiCallerEnv({ ...env, ...custom?.env }), botTools),
+        visuals
+      )
     }
   }
 }
@@ -281,38 +298,4 @@ function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
     }
   }
   return files
-}
-
-export function piRpcProviderLink(
-  launch: PiRpcResolvedLaunch,
-  file: string,
-  fence: number,
-  linkId: string,
-  at: number
-): AgentSessionProviderHandleLink {
-  if (!isAbsolute(file)) {
-    throw new Error('Pi did not return an absolute session file')
-  }
-  const previous = launch.previous
-  if (launch.sessionFile && file !== launch.sessionFile) {
-    throw new Error('Pi resumed a different session file')
-  }
-  if (launch.forkFile && file === launch.forkFile) {
-    throw new Error('Pi did not fork the session for its new directory')
-  }
-  const key = previous ? agentSessionProviderHandleKey(previous.handle) : undefined
-  return {
-    linkId,
-    handle: { transport: 'jsonl-rpc', agent: 'pi', nativeId: file },
-    origin: launch.forkFile ? 'forked' : launch.sessionFile ? 'resumed' : 'created',
-    mintedAtFence: fence,
-    observedAt: at,
-    ...(launch.forkFile && key ? { forkedFromKey: key } : {}),
-    ...(launch.replacement === 'unsaved' && key
-      ? { supersedesKey: key, ...(previous?.replaces ? { replaces: previous.replaces } : {}) }
-      : {}),
-    ...(launch.replacement === 'restore-failed' && key
-      ? { replaces: { key, reason: 'restore-failed', replacedAt: at } }
-      : {})
-  }
 }

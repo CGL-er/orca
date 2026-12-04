@@ -18,6 +18,10 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import {
+  customProviderChangeRequiresNewChat,
+  customProviderMatchesAgent
+} from '../../../../shared/agent-session/options/codex-custom-provider'
 
 function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
@@ -25,6 +29,9 @@ function acceptsOptionPick(
   key: string,
   value: string
 ): boolean {
+  if (key === 'model' && !customProviderMatchesAgent(value, provider)) {
+    return false
+  }
   const definition = agents.definition(provider)
   return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
     ? definition !== null &&
@@ -73,6 +80,22 @@ export async function recordStructuredAgentSessionOptionIntent(
         { reason: 'optionRejected' },
         `${record?.provider ?? 'This session'} has no session option named ${input.key}`
       )
+    }
+  }
+  if (input.key === 'model' && record.providerHandleChain.length > 0) {
+    try {
+      if (customProviderChangeRequiresNewChat(record.options?.model, input.value)) {
+        throw new Error('Changing the provider requires a new chat')
+      }
+    } catch {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'optionRejected' },
+          'Changing the provider requires a new chat'
+        )
+      }
     }
   }
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {

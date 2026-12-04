@@ -1,3 +1,4 @@
+import { customAgentModels } from '../../../../../native-chat/agent-model-catalog/agent-custom-provider-models'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -153,7 +154,17 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const result = host ? await host.readModelCatalog(request) : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing = await read()
+      const result = await read()
+      const custom = customAgentModels(
+        params.agent,
+        ctx.runtime.getClientSettings().agentCustomProviders
+      )
+      const listing: AgentSessionModelCatalogResult =
+        custom.length === 0
+          ? result
+          : result.origin === 'unknown'
+            ? { ...result, origin: 'probe', fetchedAt: Date.now(), models: custom }
+            : { ...result, models: [...result.models, ...custom] }
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&
