@@ -56,6 +56,8 @@ export function customProviderHarness(agent: string): 'codex' | 'pi' | 'opencode
       return agent
     case 'opencode2':
       return 'opencode'
+    default:
+      return undefined
   }
 }
 

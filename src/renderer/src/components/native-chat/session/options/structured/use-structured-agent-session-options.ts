@@ -7,6 +7,7 @@ import { NativeChatViewTabContext } from '../../../pane/ownership/native-chat-vi
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   customProviderChangeRequiresNewChat,
   customProviderHarness
@@ -167,7 +168,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
       if (
-        agent &&
+        isTuiAgent(agent) &&
         customProviderHarness(agent) &&
         id === 'model' &&
         typeof value === 'string' &&
