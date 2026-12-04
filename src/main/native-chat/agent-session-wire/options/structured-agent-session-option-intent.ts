@@ -19,8 +19,8 @@ import {
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
-  customProviderMatchesAgent,
-  parseCustomProviderModelId
+  customProviderChangeRequiresNewChat,
+  customProviderMatchesAgent
 } from '../../../../shared/agent-session/options/codex-custom-provider'
 
 function acceptsOptionPick(
@@ -82,22 +82,9 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
-  if (
-    (record.provider === 'codex' || record.provider === 'pi') &&
-    input.key === 'model' &&
-    record.providerHandleChain.length > 0
-  ) {
+  if (input.key === 'model' && record.providerHandleChain.length > 0) {
     try {
-      const current = record.options?.model
-        ? parseCustomProviderModelId(record.options.model)
-        : null
-      const next = parseCustomProviderModelId(input.value)
-      if (
-        (current?.providerId ?? null) !== (next?.providerId ?? null) ||
-        (current?.revision ?? null) !== (next?.revision ?? null) ||
-        (current?.agent ?? null) !== (next?.agent ?? null) ||
-        (record.provider === 'pi' && (current || next) && input.value !== record.options?.model)
-      ) {
+      if (customProviderChangeRequiresNewChat(record.options?.model, input.value)) {
         throw new Error('Changing the provider requires a new chat')
       }
     } catch {

@@ -1359,6 +1359,7 @@
         "providerDescription": "{{url}} · {{agent}}",
         "codex": "Codex",
         "pi": "Pi",
+        "opencode": "OpenCode",
         "edit": "Edit",
         "invalid": "Enter a name, an HTTP or HTTPS URL without credentials, an environment variable name, and at least one unique model ID.",
         "editTitle": "Edit provider",

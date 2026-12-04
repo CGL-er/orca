@@ -1,4 +1,4 @@
-import { customPiModels } from '../../../../../pi/rpc/launch/pi-custom-provider'
+import { customAgentModels } from '../../../../../native-chat/agent-model-catalog/agent-custom-provider-models'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -155,10 +155,10 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         return follows ? { ...result, listingInProgress: true } : result
       }
       const result = await read()
-      const custom =
-        params.agent === 'pi'
-          ? customPiModels(ctx.runtime.getClientSettings().agentCustomProviders)
-          : []
+      const custom = customAgentModels(
+        params.agent,
+        ctx.runtime.getClientSettings().agentCustomProviders
+      )
       const listing: AgentSessionModelCatalogResult =
         custom.length === 0
           ? result

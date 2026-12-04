@@ -71,8 +71,8 @@ export function CodexProvidersSetting({
   })
   const [editing, setEditing] = useState<Provider | 'new' | null>(null)
   const codexProviders = setting.state === 'ready' ? setting.value : []
-  const piProviders = agent.setting.state === 'ready' ? agent.setting.value : []
-  const providers = [...codexProviders, ...piProviders]
+  const agentProviders = agent.setting.state === 'ready' ? agent.setting.value : []
+  const providers = [...codexProviders, ...agentProviders]
   return (
     <>
       <SettingsGroup
@@ -118,7 +118,9 @@ export function CodexProvidersSetting({
               agent:
                 provider.harness === 'codex'
                   ? t('settings.agents.providers.codex', 'Codex')
-                  : t('settings.agents.providers.pi', 'Pi')
+                  : provider.harness === 'pi'
+                    ? t('settings.agents.providers.pi', 'Pi')
+                    : t('settings.agents.providers.opencode', 'OpenCode')
             })}
             control={
               <Button variant="outline" size="sm" onClick={() => setEditing(provider)}>
@@ -132,17 +134,20 @@ export function CodexProvidersSetting({
         <CodexProviderDialog
           key={editing === 'new' ? 'new' : editing.id}
           provider={editing === 'new' ? null : editing}
-          supportsPi={agent.setting.state === 'ready'}
+          supportsAgentProviders={agent.setting.state === 'ready'}
           onClose={() => setEditing(null)}
           onSave={async (provider) => {
-            await (provider.harness === 'pi'
-              ? agent.update([...piProviders.filter((item) => item.id !== provider.id), provider])
+            await (provider.harness !== 'codex'
+              ? agent.update([
+                  ...agentProviders.filter((item) => item.id !== provider.id),
+                  provider
+                ])
               : update([...codexProviders.filter((item) => item.id !== provider.id), provider]))
             setEditing(null)
           }}
           onRemove={async (provider) => {
-            await (provider.harness === 'pi'
-              ? agent.update(piProviders.filter((item) => item.id !== provider.id))
+            await (provider.harness !== 'codex'
+              ? agent.update(agentProviders.filter((item) => item.id !== provider.id))
               : update(codexProviders.filter((item) => item.id !== provider.id)))
             setEditing(null)
           }}
@@ -154,13 +159,13 @@ export function CodexProvidersSetting({
 
 function CodexProviderDialog({
   provider,
-  supportsPi,
+  supportsAgentProviders,
   onClose,
   onSave,
   onRemove
 }: {
   provider: Provider | null
-  supportsPi: boolean
+  supportsAgentProviders: boolean
   onClose: () => void
   onSave: (provider: Provider) => Promise<void>
   onRemove: (provider: Provider) => Promise<void>
@@ -168,7 +173,7 @@ function CodexProviderDialog({
   const t = useTranslate()
   const [harness, setHarness] = useState(provider?.harness ?? 'codex')
   const [api, setApi] = useState<string>(
-    provider?.harness === 'pi' ? provider.api : 'openai-completions'
+    provider && provider.harness !== 'codex' ? provider.api : 'openai-completions'
   )
   const [name, setName] = useState(provider?.name ?? '')
   const [baseUrl, setBaseUrl] = useState(provider?.baseUrl ?? '')
@@ -191,7 +196,7 @@ function CodexProviderDialog({
         .filter(Boolean)
     }
     const parsed =
-      harness === 'pi'
+      harness !== 'codex'
         ? AgentCustomProviderSchema.safeParse({ ...config, api })
         : CodexCustomProviderSchema.safeParse(config)
     if (!parsed.success) {
@@ -230,14 +235,16 @@ function CodexProviderDialog({
           </DialogDescription>
         </DialogHeader>
         <form className="space-y-3" onSubmit={(event) => void submit(event)}>
-          {supportsPi && !provider ? (
+          {supportsAgentProviders && !provider ? (
             <div className="space-y-2">
               <Label htmlFor="custom-provider-agent">
                 {t('settings.agents.providers.agent', 'Agent')}
               </Label>
               <Select
                 value={harness}
-                onValueChange={(value) => setHarness(value === 'pi' ? 'pi' : 'codex')}
+                onValueChange={(value) =>
+                  setHarness(value === 'pi' || value === 'opencode' ? value : 'codex')
+                }
                 disabled={pending}
               >
                 <SelectTrigger id="custom-provider-agent">
@@ -248,11 +255,14 @@ function CodexProviderDialog({
                     {t('settings.agents.providers.codex', 'Codex')}
                   </SelectItem>
                   <SelectItem value="pi">{t('settings.agents.providers.pi', 'Pi')}</SelectItem>
+                  <SelectItem value="opencode">
+                    {t('settings.agents.providers.opencode', 'OpenCode')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
           ) : null}
-          {harness === 'pi' ? (
+          {harness !== 'codex' ? (
             <div className="space-y-2">
               <Label htmlFor="custom-provider-api">
                 {t('settings.agents.providers.api', 'API protocol')}

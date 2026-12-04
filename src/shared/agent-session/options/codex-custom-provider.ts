@@ -48,15 +48,35 @@ export function isCustomProviderModelId(value: string): boolean {
   return isCodexProviderModelId(value) || value.startsWith(AGENT_PREFIX)
 }
 
+export function customProviderHarness(agent: string): 'codex' | 'pi' | 'opencode' | undefined {
+  switch (agent) {
+    case 'codex':
+    case 'pi':
+    case 'opencode':
+      return agent
+    case 'opencode2':
+      return 'opencode'
+  }
+}
+
 export function customProviderMatchesAgent(value: string, agent: string): boolean {
   try {
     const selection = parseCustomProviderModelId(value)
-    return (
-      selection === null || (selection.agent === agent && (agent === 'codex' || agent === 'pi'))
-    )
+    return selection === null || selection.agent === customProviderHarness(agent)
   } catch {
     return false
   }
+}
+
+export function customProviderChangeRequiresNewChat(current: string | undefined, next: string) {
+  const from = current ? parseCustomProviderModelId(current) : null
+  const to = parseCustomProviderModelId(next)
+  return (
+    (from?.providerId ?? null) !== (to?.providerId ?? null) ||
+    (from?.revision ?? null) !== (to?.revision ?? null) ||
+    (from?.agent ?? null) !== (to?.agent ?? null) ||
+    (from !== null && from.agent !== 'codex' && current !== next)
+  )
 }
 
 export function customProviderModelId(agent: string, id: string, revision: string, model: string) {

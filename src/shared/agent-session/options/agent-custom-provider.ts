@@ -17,7 +17,7 @@ export const AgentCustomProviderSchema = lazyZodSchema(() =>
   z
     .strictObject({
       id: CustomProviderId,
-      harness: z.literal('pi'),
+      harness: z.enum(['pi', 'opencode']),
       api: z.enum(['openai-completions', 'openai-responses', 'anthropic-messages']),
       name: CustomProviderName,
       baseUrl: CustomProviderBaseUrl,

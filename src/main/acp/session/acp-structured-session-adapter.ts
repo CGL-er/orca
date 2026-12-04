@@ -1,3 +1,4 @@
+import { assertAcpCustomProviderModel } from '../options/acp-custom-provider-model'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -164,6 +165,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.signal?.throwIfAborted()
+      assertAcpCustomProviderModel(session.options, input.executionOptions?.model)
       const commit = fallback.admitting(() =>
         session.turns.dispatch(
           {
@@ -181,6 +183,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   compact: NonNullable<SessionAdapter['compact']> = async (input) => {
     const session = this.live(input.sessionId)
     await acpControlsSettled(session)
+    assertAcpCustomProviderModel(session.options)
     return session.turns.compact(input.command)
   }
 

@@ -1,41 +1,11 @@
 import { createHash } from 'node:crypto'
 import {
-  AgentCustomProvidersSchema,
-  type AgentCustomProvider
-} from '../../../../shared/agent-session/options/agent-custom-provider'
-import {
-  customProviderModelId,
-  parseCustomProviderModelId
-} from '../../../../shared/agent-session/options/codex-custom-provider'
+  resolveAgentCustomProvider,
+  resolveCustomProviderKey
+} from '../../../native-chat/agent-model-catalog/agent-custom-provider-models'
 import { writePiExtensionFile } from './pi-extension-file'
 
 const CHILD_KEY = 'ORCA_PI_CUSTOM_PROVIDER_KEY'
-
-function revision(provider: AgentCustomProvider) {
-  return createHash('sha256')
-    .update(
-      JSON.stringify([
-        provider.harness,
-        provider.id,
-        provider.baseUrl,
-        provider.envKey,
-        provider.api
-      ])
-    )
-    .digest('hex')
-}
-
-export function customPiModels(value: unknown) {
-  return AgentCustomProvidersSchema.parse(value ?? []).flatMap((provider) =>
-    provider.models.map((model) => ({
-      id: customProviderModelId('pi', provider.id, revision(provider), model),
-      label: `${provider.name} → ${model}`,
-      isDefault: false,
-      efforts: [],
-      effortsKnown: false as const
-    }))
-  )
-}
 
 export async function preparePiCustomProvider(input: {
   model?: string
@@ -46,26 +16,12 @@ export async function preparePiCustomProvider(input: {
   if (!input.model) {
     return undefined
   }
-  const selection = parseCustomProviderModelId(input.model)
-  if (!selection) {
+  const resolved = resolveAgentCustomProvider(input.model, input.providers, 'pi', 'Pi')
+  if (!resolved) {
     return undefined
   }
-  const provider = AgentCustomProvidersSchema.parse(input.providers ?? []).find(
-    (candidate) => candidate.id === selection.providerId && selection.agent === candidate.harness
-  )
-  if (
-    !provider ||
-    revision(provider) !== selection.revision ||
-    !provider.models.includes(selection.modelId)
-  ) {
-    throw new Error('The selected Pi provider or model changed or was removed; start a new chat')
-  }
-  const key = (await input.baseEnvironment())[provider.envKey]
-  if (!key?.trim()) {
-    throw new Error(
-      `The selected Pi provider needs environment variable ${provider.envKey} on this host`
-    )
-  }
+  const { provider, selection } = resolved
+  const key = resolveCustomProviderKey(provider, await input.baseEnvironment(), 'Pi')
   const nativeProvider = `orca-${selection.revision}`
   const config = {
     name: provider.name,

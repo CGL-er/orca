@@ -599,6 +599,7 @@
         "providerDescription": "{{url}} · {{agent}}",
         "codex": "Codex",
         "pi": "Pi",
+        "opencode": "OpenCode",
         "agent": "智能体",
         "api": "API 协议",
         "openaiCompletions": "OpenAI 聊天补全",

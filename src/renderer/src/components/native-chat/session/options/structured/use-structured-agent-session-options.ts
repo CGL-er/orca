@@ -7,7 +7,10 @@ import { NativeChatViewTabContext } from '../../../pane/ownership/native-chat-vi
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import { toRuntimeExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
-import { parseCustomProviderModelId } from '../../../../../../../shared/agent-session/options/codex-custom-provider'
+import {
+  customProviderChangeRequiresNewChat,
+  customProviderHarness
+} from '../../../../../../../shared/agent-session/options/codex-custom-provider'
 import { translate } from '@/i18n/i18n'
 import {
   rememberNativeChatProviderLabel,
@@ -164,21 +167,15 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
       if (
-        (agent === 'codex' || agent === 'pi') &&
+        agent &&
+        customProviderHarness(agent) &&
         id === 'model' &&
         typeof value === 'string' &&
         (!newLaunch || args.hasTurn || args.providerRunning || providerStarting)
       ) {
         const currentValue =
           modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined
-        const next = parseCustomProviderModelId(value)
-        const current = currentValue ? parseCustomProviderModelId(currentValue) : null
-        if (
-          (next?.providerId ?? null) !== (current?.providerId ?? null) ||
-          (next?.revision ?? null) !== (current?.revision ?? null) ||
-          (next?.agent ?? null) !== (current?.agent ?? null) ||
-          (agent === 'pi' && (next || current) && currentValue !== value)
-        ) {
+        if (customProviderChangeRequiresNewChat(currentValue, value)) {
           toast(
             translate(
               'nativeChat.provider.newChatRequired',
@@ -198,7 +195,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
                       }
                       launchAgentInNewTabWithOutcome({
                         requestId: createNonSecureContextUuid(),
-                        agent: agent === 'pi' ? 'pi' : 'codex',
+                        agent,
                         worktreeId: viewTab.worktreeId,
                         requestedSurface: 'chat',
                         selectedExecutionHostId: environmentId
