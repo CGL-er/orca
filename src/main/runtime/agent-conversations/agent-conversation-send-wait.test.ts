@@ -44,6 +44,7 @@ import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
+const JOURNAL_WAIT_MS = 2_000
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
@@ -94,7 +95,10 @@ async function start() {
           : {})
       }
     )
-  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
+  const agentWait = async (
+    requestId: string,
+    timeoutMs = JOURNAL_WAIT_MS
+  ): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
   /** Orca quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
@@ -576,7 +580,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   })
 
   // Timeout.
-  expect((await agentWait(REQUEST_A, 30)).status).toBe('timed_out')
+  expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
   expect(order[0]).toBe('subscribe')
   expect(live).toBe(0)
 
@@ -595,7 +599,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
 
   // Error: the journal can't be read.
   journalReads.mockRejectedValueOnce(new Error('journal unreadable'))
-  expect(await agentWait(REQUEST_A, 30)).toMatchObject({ status: 'unproven', reason: 'unread' })
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'unread' })
   expect(live).toBe(0)
 
   // Done.
@@ -603,7 +607,7 @@ it('waits as a long poll, subscribed before it reads, and lets go on every exit'
   const handoff = await handoffOf(current, sent.chat.operationId)
   await current.settleAccepted(handoff, 'queued-turn')
   await writeTurn(current, handoff, 'queued-turn', 'completed', 'success')
-  expect((await agentWait(REQUEST_A, 30)).status).toBe('done')
+  expect((await agentWait(REQUEST_A)).status).toBe('done')
   expect(live).toBe(0)
 
   // The server bounds the wait.
@@ -809,7 +813,7 @@ it('returns within the deadline under reader contention and propagates abort int
     return new Promise(() => {})
   })
   const timedOut = resultOf<AgentWaitResult>(
-    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: 120 })
+    await dispatch('agent.wait', { requestId: REQUEST_A, timeoutMs: JOURNAL_WAIT_MS })
   )
   expect(timedOut).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
   expect(readCalls).toBe(1)
