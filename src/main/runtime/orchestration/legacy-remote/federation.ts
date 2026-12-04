@@ -1,9 +1,9 @@
+import { sendFederatedWorkerBrief } from './federation-dispatch-brief'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import { waitForWorkerAgentReady } from '../../terminal/wait/launched-agent-composer-readiness'
-import { agentStartupBlockedMessage } from '../../terminal/wait/agent-startup-blocked-message'
-import { buildDispatchPreamble } from '../workers/launch/worker-dispatch-preamble'
-import { sendAgentTurn } from '../turn-delivery/send-agent-turn'
-import { createWorkerBriefWriteGuard } from '../../terminal/wait/launched-agent-write-guard'
+import {
+  launchFederatedCommandWorker,
+  resolveFederatedCommandWorker
+} from './federated-command-worker'
 import { OrchestrationError } from '../orchestration-error'
 import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { assertOrchestrationWorktreeCreationSupported } from '../../rpc/methods/orchestration/worker/start/placement/folder-worktree-placement'
@@ -14,16 +14,14 @@ import {
 import type { FederationEffect } from './federation-effects'
 import { launchFederatedWorkerAgent } from './federated-worker-agent-launch'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
-import {
-  monitorFederatedSetup,
-  persistFederatedReadinessStage,
-  persistFederatedSetupSpawnFailure,
-  persistFederatedSetupWaitOutcome
-} from './federation-setup'
+import { monitorFederatedSetup, waitForFederatedWorkerReady } from './federation-setup'
 import { FederationAttachStartParams } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import { failFederatedAttachmentWithReceipt } from './federation-start-receipt'
 import { prepareFederationWorkerLaunchOnHost } from '../../rpc/methods/orchestration/worker/start/launch/worker-opencode-model-preflight'
-import { reusedWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import {
+  createWorkerLaunchReceipt,
+  reusedWorkerLaunchReceipt
+} from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartReadinessTimeoutMs
@@ -72,9 +70,15 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         createsWorktree,
         requestedWorktree: params.worktree
       })
-      const { agent, launch } = await refuseUnmatchedWorkerSelector(targetLabel, () =>
-        prepareFederationWorkerLaunchOnHost({ params, createsWorktree, runtime })
-      )
+      const configured = await resolveFederatedCommandWorker(params, createsWorktree)
+      const { agent, launch } = configured
+        ? {
+            agent: undefined,
+            launch: { preferences: undefined, receipt: createWorkerLaunchReceipt({ agent: null }) }
+          }
+        : await refuseUnmatchedWorkerSelector(targetLabel, () =>
+            prepareFederationWorkerLaunchOnHost({ params, createsWorktree, runtime })
+          )
       if (createsWorktree) {
         await refuseUnmatchedWorkerSelector(targetLabel, () =>
           assertOrchestrationWorktreeCreationSupported({
@@ -191,7 +195,15 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             })
           } else {
             failedStage = 'terminal_create'
-            ;({ terminalHandle, terminalCreation } = await launchAgent(worktree))
+            ;({ terminalHandle, terminalCreation } = configured
+              ? await launchFederatedCommandWorker(
+                  runtime,
+                  worktree.id,
+                  params.taskId,
+                  configured,
+                  effects
+                )
+              : await launchAgent(worktree))
           }
         }
         if (!worktree || !terminalHandle) {
@@ -205,29 +217,18 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           setup,
           effects
         }
-        if (persistFederatedSetupSpawnFailure(setupStage)) {
-          failedStage = 'setup_start'
-          throw new Error('Setup terminal failed to start before the gated agent launch.')
-        }
-        persistFederatedReadinessStage(setupStage)
-        failedStage = 'agent_readiness'
-        const wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
+        const configuredGuard = await waitForFederatedWorkerReady({
+          ...setupStage,
+          runtime,
+          ...(configured ? { readyMarker: configured.ready } : {}),
+          terminalCreation,
           agent,
           reusesTerminal: Boolean(params.terminal),
-          creation: terminalCreation,
-          timeoutMs: readinessTimeoutMs
-        })
-        persistFederatedSetupWaitOutcome({ ...setupStage, wait })
-        if (!wait.satisfied) {
-          if (setup.state === 'failed') {
-            failedStage = 'setup_wait'
+          timeoutMs: readinessTimeoutMs,
+          onStage: (stage) => {
+            failedStage = stage
           }
-          throw new Error(
-            wait.blockedReason
-              ? await agentStartupBlockedMessage(runtime, terminalHandle, wait.blockedReason)
-              : `Agent did not become ready (${wait.status}).`
-          )
-        }
+        })
         prepareFederatedAttachmentAuthority({
           runtime,
           db,
@@ -239,30 +240,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           reusesTerminal: Boolean(params.terminal)
         })
         failedStage = 'dispatch_input'
-        // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-        const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
-        const prompt = await sendAgentTurn({
-          kind: 'terminal',
+        const prompt = await sendFederatedWorkerBrief({
           runtime,
-          handle: terminalHandle,
-          ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
-          turn: {
-            purpose: 'dispatch-preamble',
-            operationId: orchestrationMutation.requestId,
-            body: buildDispatchPreamble({
-              taskId: params.taskId,
-              dispatchId: params.dispatchId,
-              taskSpec: params.taskSpec,
-              coordinatorHandle: 'Run home (relayed by Orca)',
-              workerHandle: terminalHandle,
-              devMode: params.devMode,
-              // Enforce the execution host's nesting cap using its own setting.
-              canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
-              subWorkersInOwnRun: true,
-              ...runtime.getTerminalOrchestrationCliTarget(terminalHandle)
-            })
-          }
-        }).finally(() => briefGuard?.dispose())
+          params,
+          terminalHandle,
+          agent,
+          configuredGuard,
+          requestId: orchestrationMutation.requestId
+        })
         effects.push({
           kind: 'dispatch_input',
           role: 'agent',

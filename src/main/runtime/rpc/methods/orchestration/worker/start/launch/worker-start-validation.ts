@@ -1,3 +1,12 @@
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY
+} from '../../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { orchestrationMigrationData } from '../../../../../../../../shared/orchestration/orchestration-rpc-contract'
+import {
+  FEDERATED_WORKER_COMMAND_RUNTIME_CAPABILITY,
+  isFederatedWorkerCommand
+} from '../../../../../../../../shared/orchestration/workers/federated-worker-command'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isTuiAgentEnabled,
@@ -19,10 +28,53 @@ type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+export function assertFederatedWorkerStartCapabilities(
+  agent: string | undefined,
+  serverName: string,
+  capabilities: readonly string[] | undefined
+): void {
+  if (!capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+    throw new OrchestrationError(
+      'orchestration_migration_required',
+      `Connected server ${serverName} does not support the current orchestration contract. No effects were applied.`,
+      orchestrationMigrationData('runtime_capability_missing')
+    )
+  }
+  if (!capabilities?.includes(ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY)) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${serverName} does not support orchestration federation.`
+    )
+  }
+  if (
+    isFederatedWorkerCommand(agent) &&
+    !capabilities?.includes(FEDERATED_WORKER_COMMAND_RUNTIME_CAPABILITY)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'The selected server does not support configured worker commands.'
+    )
+  }
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
 ): void {
+  if (
+    isFederatedWorkerCommand(params.agent) &&
+    (!params.origin ||
+      createsWorktree ||
+      params.terminal ||
+      params.model ||
+      params.effort ||
+      !params.worktree?.startsWith('id:'))
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A configured remote worker needs --item and an exact existing --worktree id:<id>.'
+    )
+  }
   if (createsWorktree && !params.repo) {
     throw new OrchestrationError(
       'invalid_argument',
