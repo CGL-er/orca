@@ -2,7 +2,6 @@ import { observeRemoteExecutorDisconnect } from '../remote/codex-remote-acquisit
 import { customProviderBinding } from '../launch/codex-custom-provider-routing'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
-import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
 import { reopenKeptCodexState, type KeptCodexHelperLeads } from '../threads/codex-kept-reopen'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
@@ -33,7 +32,7 @@ import {
   restoredCodexSessionOptions,
   reportedCodexSessionOptions
 } from '../catalog/codex-structured-session-options'
-import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
+import { refreshOpenedCodexSkills } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
@@ -146,8 +145,8 @@ export async function openCodexStructuredSession(
     sessionId,
     subagentExecutions: start.subagentExecutions,
     assertCurrent: current,
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
+    timeoutMs: deps.requestTimeoutMs,
+    logger: deps.logger
   })
   if (
     !keptRunning &&
@@ -187,7 +186,7 @@ export async function openCodexStructuredSession(
             catchUp(events, threadId, { liveTurns: true, helper, onSpawn, onTurnIds, timeoutMs })
         }
       : undefined
-  const kept: KeptCodexSnapshot =
+  const kept =
     (keptRunning || rebuilt) && translator
       ? await waitForPromiseWithSignal(
           reopenKeptCodexState({
@@ -288,16 +287,7 @@ export async function openCodexStructuredSession(
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
-  session.skillReport = new CodexSkillReport({
-    connection,
-    cwd: launch.cwd,
-    sessionId,
-    isCurrent: () => sessions.get(sessionId) === session && !session.ended,
-    publish: () => input.events?.publish(),
-    ...(deps.requestTimeoutMs !== undefined ? { timeoutMs: deps.requestTimeoutMs } : {}),
-    ...(deps.logger ? { logger: deps.logger } : {})
-  })
-  session.skillReport.refresh()
+  refreshOpenedCodexSkills(sessionId, session, launch.cwd, deps, () => sessions.get(sessionId))
   return {
     link: codexProviderHandleLink({
       threadId: opened.threadId,

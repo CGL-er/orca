@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { serve } from '../../../../remote-workspace/service-broker.mjs'
 import { mcpServerWorkspaceKeyOf } from '../../../../shared/mcp-servers/mcp-servers'
-import { WORKER_MINI_SERVICES_NAME } from '../../../../shared/orchestration/workers/worker-mini-services'
+import {
+  WORKER_MINI_SERVICES_NAME,
+  WORKER_MINI_SERVICES_RUNTIME_CAPABILITY
+} from '../../../../shared/orchestration/workers/worker-mini-services'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { mcpServerForLaunch } from '../../../mcp-servers/mcp-host-list-launch'
@@ -76,9 +79,19 @@ async function readProfiles() {
 export async function prepareFederatedMiniServices(
   { params, runtime, callerSession, db }: FederatedWorkerStartRequest,
   server: OrchestrationWorkerServer,
-  name: string,
-  worktreeId: string
+  capabilities: readonly string[] | undefined
 ) {
+  const name = params.miniServices
+  if (!name) {
+    return undefined
+  }
+  if (!capabilities?.includes(WORKER_MINI_SERVICES_RUNTIME_CAPABILITY)) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'The worker host does not support Mini services connections.'
+    )
+  }
+  const worktreeId = params.worktree!.slice('id:'.length)
   const sessionId = sessionCallerOf(callerSession)?.sessionId
   const { port, profiles } = await readProfiles()
   const profile = Object.hasOwn(profiles, name) ? profiles[name] : undefined

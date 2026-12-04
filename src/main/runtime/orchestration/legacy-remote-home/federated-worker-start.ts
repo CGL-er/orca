@@ -1,6 +1,5 @@
 import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
 import { prepareFederatedMiniServices } from './federated-mini-services'
-import { WORKER_MINI_SERVICES_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/workers/worker-mini-services'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
@@ -82,18 +81,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     pairingFence
   )) as RuntimeStatus
   assertFederatedWorkerStartCapabilities(params.agent, server.name, status.capabilities)
-  if (
-    params.miniServices &&
-    !status.capabilities?.includes(WORKER_MINI_SERVICES_RUNTIME_CAPABILITY)
-  ) {
-    throw new OrchestrationError(
-      'capability_unsupported',
-      'The worker host does not support Mini services connections.'
-    )
-  }
-  const issueMiniServices = params.miniServices
-    ? await prepareFederatedMiniServices(args, server, params.miniServices, worktree.slice(3))
-    : undefined
+  const issueMiniServices = await prepareFederatedMiniServices(args, server, status.capabilities)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
