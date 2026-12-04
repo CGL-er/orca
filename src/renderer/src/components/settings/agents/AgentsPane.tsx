@@ -34,6 +34,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { CodexProvidersSetting } from './providers/CodexProvidersSetting'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -64,6 +65,11 @@ export function AgentsPane({
   const t = useTranslate()
   return (
     <div className="space-y-8">
+      <CodexProvidersSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        hostScope={hostScope}
+      />
       <AgentLaunchSettingsSection
         settings={settings}
         updateSettings={updateSettings}

@@ -11,6 +11,9 @@ import type {
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import { assertPiProviderModel } from './launch/pi-custom-provider'
+import { isCustomProviderModelId } from '../../../shared/agent-session/options/codex-custom-provider'
+import { piRpcStateSchema } from './rpc-protocol'
 import { applyPiRpcSessionOption } from './options/rpc-options'
 import { PiRpcPromptError, preparePiRpcPrompt, type PiRpcPrompt } from './prompts/rpc-prompt'
 import type { PiRpcSession, PiRpcSessionDeps } from './rpc-session'
@@ -63,6 +66,17 @@ export async function dispatchPiRpcMessage(
     await session.turns.compaction.waitForEnd(input.signal)
     for (const key of ['model', 'effort'] as const) {
       const value = input.executionOptions?.[key]
+      if (
+        key === 'model' &&
+        (session.customProvider || (value && isCustomProviderModelId(value)))
+      ) {
+        if (value !== undefined && value !== session.customProvider?.model) {
+          throw new AgentSessionOptionRejectedError(
+            new Error('Changing the Pi provider model requires a new chat')
+          )
+        }
+        continue
+      }
       if (value === undefined || session.optionProof.current.get(key) === value) {
         continue
       }
@@ -109,9 +123,16 @@ async function submitPiRpcPrompt(
     input.requestedAt ?? Date.now(),
     { ...prompt },
     async () => {
+      if (session.customProvider) {
+        const state = piRpcStateSchema.parse(await session.connection.request('get_state'))
+        assertPiProviderModel(session.customProvider, state.model)
+      }
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()
       ranOptions = Object.fromEntries(session.optionProof.current)
+      if (session.customProvider) {
+        ranOptions.model = session.customProvider.model
+      }
     }
   )
   return outcome.state === 'accepted' || outcome.state === 'admitted'

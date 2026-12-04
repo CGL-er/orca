@@ -30,6 +30,7 @@ import { withResolvedNextCommands } from '../recovery/orchestration-mutation-rec
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { WORKER_MINI_SERVICES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/workers/worker-mini-services'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
@@ -42,8 +43,18 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
     const workspaceServer = getOptionalStringFlag(flags, 'workspace-on')
-    if (model || effort || workspaceServer) {
+    const miniServices = getPresentStringFlag(flags, 'mini-services')
+    if (model || effort || workspaceServer || miniServices) {
       const status = await client.call<RuntimeStatus>('status.get')
+      if (
+        miniServices &&
+        !status.result.capabilities?.includes(WORKER_MINI_SERVICES_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot issue Mini service connections for workers. Nothing was started.'
+        )
+      }
       if (
         workspaceServer &&
         !status.result.capabilities?.includes(ORCHESTRATION_REMOTE_WORKSPACE_RUNTIME_CAPABILITY)
@@ -83,6 +94,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       ...(forQuestion ? { forQuestion } : {}),
       on: getOptionalStringFlag(flags, 'on'),
       workspaceServer,
+      ...(miniServices ? { miniServices } : {}),
       worktree: getOptionalStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
       repo: getOptionalStringFlag(flags, 'repo'),

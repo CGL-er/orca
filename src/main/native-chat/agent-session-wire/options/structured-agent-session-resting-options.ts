@@ -1,4 +1,6 @@
 import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import { customAgentModels } from '../../agent-model-catalog/agent-custom-provider-models'
+import { customCodexModels } from '../../../codex/structured/launch/codex-custom-provider-routing'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
@@ -23,7 +25,14 @@ export const IN_PROCESS_OPTIONS_READER: StructuredAgentSessionOptionsReader = {
 }
 
 export async function readStructuredAgentSessionOptionsAtRest(
-  deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'agents' | 'modelCatalog'>,
+  deps: Pick<
+    StructuredAgentSessionHostDeps,
+    | 'store'
+    | 'agents'
+    | 'modelCatalog'
+    | 'resolveCodexCustomProviders'
+    | 'resolveAgentCustomProviders'
+  >,
   sessionId: string,
   reader: StructuredAgentSessionOptionsReader,
   scope: Pick<AgentModelCatalogReadParams, 'records' | 'operation'>
@@ -94,10 +103,18 @@ export async function readStructuredAgentSessionOptionsAtRest(
   // With no catalog for the account, the list a running child of this agent falls back to.
   const listed = catalog.origin === 'unknown' ? (rules?.fallbackModels() ?? null) : catalog.models
   const saved = rules?.listedSelection?.(stored, listed ?? []) ?? stored
-  const models =
+  const baseModels =
     catalog.origin === 'unknown' && saved.model === undefined
       ? (listed ?? []).map((row) => ({ ...row, isDefault: false }))
       : (listed ?? [])
+  const customModels =
+    record.provider === 'codex'
+      ? customCodexModels(deps.resolveCodexCustomProviders?.())
+      : customAgentModels(record.provider, deps.resolveAgentCustomProviders?.())
+  const models = [
+    ...baseModels.filter((row) => !customModels.some((custom) => custom.id === row.id)),
+    ...customModels
+  ]
   const proof = independentAgentModelCatalog(record.provider)
     ? await deps.modelCatalog
         ?.read({
@@ -132,9 +149,10 @@ export async function readStructuredAgentSessionOptionsAtRest(
   return {
     inventory: catalog,
     fallback: catalog.origin === 'unknown' ? models : [],
-    models: listed
-      ? structuredAgentSessionOptionModels(record.provider, models, model, (row) => row)
-      : [],
+    models:
+      listed || customModels.length > 0
+        ? structuredAgentSessionOptionModels(record.provider, models, model, (row) => row)
+        : [],
     ...(catalog.origin !== 'unknown' && catalog.fastModeSupport
       ? { fastModeSupport: catalog.fastModeSupport }
       : {}),

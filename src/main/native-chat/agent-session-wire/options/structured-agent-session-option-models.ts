@@ -4,6 +4,7 @@ import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-se
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { isCustomProviderModelId } from '../../../../shared/agent-session/options/codex-custom-provider'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 
 export type StructuredAgentSessionOptionProjection = {
@@ -39,7 +40,7 @@ export function structuredAgentSessionOptionModels<TModel extends AgentSessionMo
       row({
         id: current,
         label: unlistedModelLabel(agent, current),
-        description: current,
+        ...(isCustomProviderModelId(current) ? {} : { description: current }),
         isDefault: false,
         efforts: [],
         effortsKnown: false

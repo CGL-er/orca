@@ -1,3 +1,4 @@
+import { acquiredCodexModel } from '../launch/codex-custom-provider-routing'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { launchPreparationFailure } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
@@ -25,9 +26,7 @@ export function applyCodexAcquisitionModel(
   launch: CodexStructuredLaunch,
   options: StructuredAgentSessionAcquireInput['options']
 ): CodexStructuredLaunch {
-  if (options === undefined) {
-    return launch
-  }
   const { model: _savedNextModel, ...settings } = launch
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  const model = acquiredCodexModel(launch, options)
+  return { ...settings, ...(model ? { model } : {}) }
 }

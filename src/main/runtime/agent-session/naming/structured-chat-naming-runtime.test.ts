@@ -8,6 +8,27 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
 }))
 
 describe('Antigravity chat naming consent', () => {
+  it('does not send a custom Codex chat prompt to the default naming provider', async () => {
+    const deps = structuredChatNamingDeps(
+      () => {
+        throw new Error('settings must not be read')
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the provider guard returns before accessing runtime services.
+      {
+        resolveWorkspace: async () => {
+          throw new Error('workspace must not be read')
+        }
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the logger is constructed.
+      { warn: vi.fn() } as never
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the provider guard reads only these fields.
+    const record = {
+      provider: 'codex',
+      options: { model: 'orca-provider:fixture:revision:model' }
+    } as never
+    expect(await deps.generate(record, 'private prompt')).toBeNull()
+  })
   it('runs agy only while the person has opted in', async () => {
     const generateText = vi.fn(async (_input: { shouldExecute?: () => boolean }) => 'Fix login')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's generateText

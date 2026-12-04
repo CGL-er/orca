@@ -1,3 +1,4 @@
+import type { AgentCustomProvider } from '../agent-session/options/agent-custom-provider'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
 import type { EmulatorOpeningSettings } from '../emulator/emulator-opening-preferences'
@@ -50,7 +51,9 @@ type DesktopWindowSettings = {
 }
 
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
-export type GlobalSettingsBase = AntigravityChatAuthSettings &
+export type GlobalSettingsBase = {
+  agentCustomProviders?: AgentCustomProvider[]
+} & AntigravityChatAuthSettings &
   UpdateGlobalSettings &
   WorkspaceChatHistorySettings &
   EmulatorOpeningSettings &

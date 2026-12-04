@@ -7,7 +7,27 @@ export function assertRemoteWorkerStart(params: {
   terminal?: string
   worktree?: string
   agent?: string
+  origin?: string
+  miniServices?: string
+  model?: string
+  effort?: string
 }): void {
+  if (
+    params.miniServices &&
+    (!params.origin ||
+      !params.on ||
+      !params.worktree?.startsWith('id:') ||
+      !isFederatedWorkerCommand(params.agent) ||
+      params.terminal ||
+      params.model ||
+      params.effort)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--mini-services requires --item, --on, an exact --worktree id:..., and --agent command:.... Omit terminal, model, and effort overrides.',
+      { effectsApplied: false }
+    )
+  }
   if (isFederatedWorkerCommand(params.agent) && !params.on) {
     throw new OrchestrationError(
       'invalid_argument',

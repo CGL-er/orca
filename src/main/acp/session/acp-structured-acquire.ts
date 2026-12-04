@@ -90,7 +90,7 @@ export async function acquireAcpStructuredSession(input: {
     reattaching: boolean
     history: AcpLoadHistory | null
   } = { lane: null, reattaching: false, history: null }
-  const options = new AcpStructuredOptions(spec.dialect)
+  const options = new AcpStructuredOptions(spec.dialect, launch.customProvider)
   const prompts = new AcpStructuredPrompts(
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true

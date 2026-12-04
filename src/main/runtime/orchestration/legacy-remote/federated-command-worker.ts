@@ -24,7 +24,8 @@ const CommandProfiles = lazyZodSchema(() =>
         )
         .min(1)
         .max(64),
-      ready: z.string().min(1).max(256)
+      ready: z.string().min(1).max(256),
+      miniServices: z.literal(true).optional()
     })
   )
 )
@@ -73,7 +74,8 @@ export async function resolveFederatedCommandWorker(
   }
   return {
     command: `exec ${profile.argv.map(quotePosixShell).join(' ')}`,
-    ready: profile.ready
+    ready: profile.ready,
+    miniServices: profile.miniServices === true
   }
 }
 
@@ -81,12 +83,18 @@ export async function launchFederatedCommandWorker(
   runtime: Pick<OrcaRuntimeService, 'createTerminal'>,
   worktreeId: string,
   taskId: string,
-  configured: { command: string },
+  configured: { command: string; miniServices: boolean },
+  connection: FederationAttachStartInput['miniConnection'],
   effects: FederationEffect[]
 ) {
   const terminalCreation = await runtime.createTerminal(`id:${worktreeId}`, {
     command: configured.command,
-    env: {},
+    env: connection
+      ? {
+          ORCA_WORKER_API_KEY: connection.token,
+          ORCA_WORKER_RELAY_PORT: String(connection.port)
+        }
+      : {},
     title: `worker-${taskId}`,
     presentation: 'background'
   })

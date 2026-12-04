@@ -1,4 +1,5 @@
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
+import { isCustomProviderModelId } from '../../agent-session/options/codex-custom-provider'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
@@ -88,6 +89,12 @@ export function resolveAgentLaunchCommand(args: {
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
 }): ResolvedAgentLaunchCommand {
+  if (
+    typeof args.sessionOptions?.model === 'string' &&
+    isCustomProviderModelId(args.sessionOptions.model)
+  ) {
+    return { ok: false, error: 'Custom providers require native chat.' }
+  }
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||

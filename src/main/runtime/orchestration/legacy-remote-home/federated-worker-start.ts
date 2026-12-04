@@ -1,4 +1,5 @@
 import type { FederatedWorkerStartRequest } from './federated-worker-start-request'
+import { prepareFederatedMiniServices } from './federated-mini-services'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION,
@@ -80,6 +81,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     pairingFence
   )) as RuntimeStatus
   assertFederatedWorkerStartCapabilities(params.agent, server.name, status.capabilities)
+  const issueMiniServices = await prepareFederatedMiniServices(args, server, status.capabilities)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
@@ -163,7 +165,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
   let readyResult: unknown
   let launch = requestedLaunch
+  let miniServices: ReturnType<NonNullable<typeof issueMiniServices>> | undefined
   try {
+    miniServices = issueMiniServices?.(started.dispatch.id)
     const called = await callRemoteStartWithRetryLaunchFallback({
       ...launchPlan,
       inherited: params.inheritedLaunchPreferences,
@@ -198,6 +202,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            ...(miniServices ? { miniConnection: miniServices.connection } : {}),
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },
@@ -260,6 +265,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       recordStarted(false)
       return federatedUnknownReceipt(worker, taskForRemote.id, server.name, launch, warning)
     } else {
+      miniServices?.revoke()
       const worker = db.failWorkerStart(
         started.dispatch.id,
         remote.failedStage ?? 'remote_attach',
@@ -277,6 +283,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     if (error instanceof OrchestrationError && isKnownRemoteStartFailure(error.code)) {
+      miniServices?.revoke()
       const worker = db.failWorkerStart(started.dispatch.id, 'remote_attach', reason)
       reportFailedWorkerStart(db, worker, notifyArrival)
       return federatedFailedReceipt(worker, { runId, taskId: taskForRemote.id }, server, {

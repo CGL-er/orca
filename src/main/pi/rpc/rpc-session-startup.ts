@@ -14,7 +14,9 @@ import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import { piRpcProviderLink } from './launch/pi-rpc-provider-link'
+import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import { assertPiProviderModel } from './launch/pi-custom-provider'
 import { piModelOptionId } from './options/rpc-model-options'
 import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
@@ -44,12 +46,29 @@ export class PiRpcSessionStartup {
     launch: PiRpcResolvedLaunch,
     signal: AbortSignal
   ): Promise<StructuredAgentSessionProviderOpenResult> {
+    const binding = launch.customProvider
+    if (binding) {
+      if (this.input.options?.model !== undefined && this.input.options.model !== binding.model) {
+        throw new Error('The Pi provider selection changed during startup')
+      }
+      await this.wait(
+        this.connection.request(
+          'set_model',
+          { provider: binding.nativeProvider, modelId: binding.nativeModel },
+          { timeoutMs: null }
+        ),
+        signal
+      )
+    }
     const answer = await this.wait(
       this.connection.request('get_state', {}, { timeoutMs: null }),
       signal
     )
     this.assertLive(signal)
     const state = piRpcStateSchema.parse(answer)
+    if (binding) {
+      assertPiProviderModel(binding, state.model)
+    }
     if (state.model?.provider === 'unknown') {
       throw this.notSignedIn()
     }
@@ -82,7 +101,9 @@ export class PiRpcSessionStartup {
       this.historyAnchor = { entry: history.claim?.entry ?? null }
     }
     const current: AgentSessionOptionsResult['current'] = {
-      model: state.model ? piModelOptionId(state.model.provider, state.model.id) : '',
+      model:
+        binding?.model ??
+        (state.model ? piModelOptionId(state.model.provider, state.model.id) : ''),
       ...(state.thinkingLevel ? { effort: state.thinkingLevel } : {})
     }
     this.assertLive(signal)

@@ -98,6 +98,7 @@ export async function openCodexThread(
     permissionPolicy?: CodexStructuredPermissionPolicy
     /** Avoid a duplicate base prompt caused by switching models on the first turn. */
     model?: string
+    modelProvider?: string
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
@@ -144,6 +145,7 @@ export async function openCodexThread(
         // Codex shows a server's form in Full Access only on a user thread.
         threadSource: 'user',
         ...(launch.model ? { model: launch.model } : {}),
+        ...(launch.modelProvider ? { modelProvider: launch.modelProvider } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
           ? { developerInstructions: launch.developerInstructions }
@@ -160,7 +162,8 @@ export async function openCodexThread(
     // Omitting model preserves the resumed thread's model, provider and effort.
     const resumeParams = {
       threadId: resumeThreadId,
-      ...threadSettings
+      ...threadSettings,
+      ...(launch.modelProvider ? { modelProvider: launch.modelProvider } : {})
     }
     const resume = (): Promise<unknown> => {
       throwIfSignalAborted(signal)
@@ -257,6 +260,9 @@ export async function openCodexThread(
     } else {
       assertCodexRemoteThread(thread, remote)
     }
+  }
+  if (launch.modelProvider && result.modelProvider !== launch.modelProvider) {
+    throw new Error('Codex did not confirm the selected provider; no message was sent')
   }
   const model = nonEmptyString(result.model)
   const effort = nonEmptyString(result.reasoningEffort)

@@ -1,3 +1,7 @@
+import type {
+  CodexSession,
+  CodexStructuredSessionAdapterDeps
+} from '../session-lifecycle/codex-structured-session-state'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -78,4 +82,23 @@ export class CodexSkillReport {
       }
     }
   }
+}
+
+export function refreshOpenedCodexSkills(
+  sessionId: string,
+  session: CodexSession,
+  cwd: string,
+  deps: Pick<CodexStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>,
+  currentSession: () => CodexSession | undefined
+): void {
+  session.skillReport = new CodexSkillReport({
+    connection: session.connection,
+    cwd,
+    sessionId,
+    isCurrent: () => currentSession() === session && !session.ended,
+    publish: () => session.events?.publish(),
+    timeoutMs: deps.requestTimeoutMs,
+    logger: deps.logger
+  })
+  session.skillReport.refresh()
 }

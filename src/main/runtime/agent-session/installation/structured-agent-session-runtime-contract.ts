@@ -19,6 +19,8 @@ import type { AgentSessionStatusSummary } from '../../../../shared/agent-session
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
 import type { prepareCodexRemoteWorkspace } from '../../../codex/structured/remote/codex-remote-workspace'
+import type { AgentCustomProvider } from '../../../../shared/agent-session/options/agent-custom-provider'
+import type { CodexCustomProvider } from '../../../../shared/agent-session/options/codex-custom-provider'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
@@ -63,6 +65,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   nativeChatPromptSuggestions?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
   sharedCodexServers?: () => boolean
+  resolveCodexCustomProviders?: () => CodexCustomProvider[]
+  resolveAgentCustomProviders?: () => AgentCustomProvider[]
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */

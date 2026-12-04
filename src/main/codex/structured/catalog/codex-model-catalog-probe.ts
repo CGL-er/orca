@@ -22,6 +22,7 @@ import { runCodexAppServerSession } from '../../app-server/codex-app-server-sess
 import { fetchCodexModelCatalogListing } from './codex-structured-model-catalog'
 import { codexProjectConfigIsolationArgs } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
+import { customCodexModels } from '../launch/codex-custom-provider-routing'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -35,6 +36,7 @@ import type {
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 
 export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
+  resolveCustomProviders?: () => unknown
   /** Saved preference reads must not attempt CLI recovery. */
   resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
   resolveEnv?: () => Record<string, string>
@@ -68,6 +70,7 @@ export function createCodexModelCatalogProbe(
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
     const accountHomePath = requireLegacyAgentSessionAccountHome(accountHome).path
+    const customModels = customCodexModels(deps.resolveCustomProviders?.())
     const overlay = overlayEnvironmentVariables({}, deps.resolveEnv?.(), process.platform)
     const readEnvironment =
       lookup !== 'recover'
@@ -120,7 +123,13 @@ export function createCodexModelCatalogProbe(
           )
         ]
       }),
-      identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
+      identity: {
+        command,
+        args,
+        cwd: listIn,
+        overlay: Object.entries(overlay).sort(),
+        customModels
+      },
       run: async (
         signal?: AbortSignal,
         runOperation = operation,
@@ -137,17 +146,23 @@ export function createCodexModelCatalogProbe(
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']
         ): AgentModelCatalogSuccess => {
+          const customOnly = unavailable?.reason === 'notSignedIn' && customModels.length > 0
           return {
-            models: cwd
-              ? listing.models
-              : applyCodexConfiguredLaunchDefaults(listing.models, {
-                  model: listing.configured?.model ?? null,
-                  effort: listing.configured?.effort ?? null
-                }),
+            models: [
+              ...(customOnly
+                ? []
+                : cwd
+                  ? listing.models
+                  : applyCodexConfiguredLaunchDefaults(listing.models, {
+                      model: listing.configured?.model ?? null,
+                      effort: listing.configured?.effort ?? null
+                    })),
+              ...customModels
+            ],
             complete: listing.complete !== false,
             ...(cwd && listing.configured ? { configured: listing.configured } : {}),
             origin: 'probe',
-            ...(unavailable ? { unavailable } : {})
+            ...(unavailable && !customOnly ? { unavailable } : {})
           }
         }
         const { listing, unavailable } = await run(
@@ -203,6 +218,9 @@ export function createCodexModelCatalogProbe(
               publish: observe
             }).catch(async (error: unknown) => {
               await account
+              if (unavailable?.reason === 'notSignedIn' && customModels.length > 0) {
+                return { models: [], complete: false }
+              }
               if (unavailable) {
                 throw new AgentModelCatalogUnavailableError(unavailable)
               }
@@ -219,7 +237,7 @@ export function createCodexModelCatalogProbe(
           throw error
         })
         assertStructuredAgentResolutionCurrent(runOperation)
-        if (listing.models.length === 0) {
+        if (listing.models.length === 0 && customModels.length === 0) {
           if (unavailable) {
             throw new AgentModelCatalogUnavailableError(unavailable)
           }
