@@ -4,26 +4,29 @@ import type { FederationEffect } from './federation-effects'
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 
-const CommandProfiles = z.record(
-  z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
-  z.strictObject({
-    argv: z
-      .array(
-        z
-          .string()
-          .max(8192)
-          .refine((arg) => !arg.includes('\0'))
-      )
-      .min(1)
-      .max(64),
-    ready: z.string().min(1).max(256)
-  })
+const CommandProfiles = lazyZodSchema(() =>
+  z.record(
+    z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+    z.strictObject({
+      argv: z
+        .array(
+          z
+            .string()
+            .max(8192)
+            .refine((arg) => !arg.includes('\0'))
+        )
+        .min(1)
+        .max(64),
+      ready: z.string().min(1).max(256)
+    })
+  )
 )
 
 export async function resolveFederatedCommandWorker(
