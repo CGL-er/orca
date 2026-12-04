@@ -7,6 +7,7 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
+import { assertAcpCustomProviderModel } from './acp-custom-provider-model'
 
 export type AcpOptionWriteBound = {
   agent: string
@@ -69,6 +70,12 @@ export async function applyAcpSessionOption(
   input: { key: string; value: string },
   bound: AcpOptionWriteBound
 ): Promise<Readonly<Record<string, string>>> {
+  if (input.key === 'model') {
+    assertAcpCustomProviderModel(session.options, input.value)
+    if (session.options.customProvider) {
+      return session.options.reported()
+    }
+  }
   const write = session.options.write(input.key, input.value)
   if (!write) {
     throw new AgentSessionOptionRejectedError(

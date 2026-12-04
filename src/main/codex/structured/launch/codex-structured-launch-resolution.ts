@@ -36,6 +36,7 @@ import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structure
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-structured-read-only'
+import { resolveCustomCodexModel } from './codex-custom-provider-routing'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
@@ -50,6 +51,7 @@ import {
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 
 export type CodexStructuredLaunchPartDeps = {
+  resolveCustomProviders?: () => unknown
   resolveLaunchArgs: () => Promise<string[]> | string[]
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
@@ -157,7 +159,15 @@ export function codexStructuredLaunchPart(
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
-    const model = record.options?.model
+    const selectedModel = record.options?.model
+    const custom = resolveCustomCodexModel(selectedModel, deps.resolveCustomProviders?.())
+    const model = custom?.selection.modelId ?? selectedModel
+    const credential = custom ? (await basis.baseEnvironment())[custom.provider.envKey] : undefined
+    if (custom && !credential) {
+      throw new Error(
+        `The selected Codex provider needs environment variable ${custom.provider.envKey} on this host`
+      )
+    }
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
     const selectedHome = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
@@ -248,12 +258,26 @@ export function codexStructuredLaunchPart(
                 )
             }
           : {}),
-        ...(threadConfig ? { threadConfig } : {}),
+        ...(custom
+          ? {
+              modelProvider: custom.modelProvider,
+              customModelSelection: selectedModel,
+              customProviderModels: custom.provider.models,
+              customProvider: custom.provider
+            }
+          : {}),
+        ...(threadConfig || custom
+          ? { threadConfig: { ...threadConfig, ...custom?.threadConfig } }
+          : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(
-          { ...environment, ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {}) },
+          {
+            ...environment,
+            ...(custom && credential ? { [custom.provider.envKey]: credential } : {}),
+            ...(accountHome.path ? { CODEX_HOME: accountHome.path } : {})
+          },
           tools
         ),
         visuals

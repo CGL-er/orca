@@ -21,6 +21,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { boundCodexModel } from '../launch/codex-custom-provider-routing'
 
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
@@ -30,6 +31,11 @@ export async function startCodexTurn(
     onReply?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
+  const model =
+    input.turnOptions?.model ?? input.executionOptions?.model ?? host.options.get('model')
+  if (model) {
+    boundCodexModel(model, host.customProviderBinding)
+  }
   // Arm before writing: echoes and turn/started can arrive before the reply.
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
@@ -96,7 +102,13 @@ export async function startCodexTurn(
         input.turnOptions ?? Object.fromEntries(host.options)
       )
     }
-    const { interactionMode, ...nativeOptions } = requested
+    const { interactionMode, ...requestedNativeOptions } = requested
+    const nativeOptions: Record<string, string> = {
+      ...requestedNativeOptions,
+      ...(requestedNativeOptions.model
+        ? { model: boundCodexModel(requestedNativeOptions.model, host.customProviderBinding) }
+        : {})
+    }
     const collaborationMode = {
       mode: interactionMode,
       settings: {

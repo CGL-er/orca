@@ -49,6 +49,11 @@ import type { AcpInstructionsLaunch } from './acp-instructions'
 import { acpInstructionsWithVisuals, visualsByInstructions } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
+import {
+  applyOpenCodeCustomProvider,
+  selectedOpenCodeCustomProvider,
+  type OpenCodeCustomProviderBinding
+} from '../../opencode/model-launch/opencode-custom-provider'
 
 /** The environment a launch's process gets; see `AcpLaunchSpec.sharedToolProcess`. */
 export function acpProcessEnvironment(
@@ -84,6 +89,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   toolsKey?: string
   /** The saved model the launch line carries. */
   launchModel?: string
+  customProvider?: OpenCodeCustomProviderBinding
   /** Set by the account's preparation (`prepareAcpLaunch`). */
   preparedAccount?: AcpPreparedAccount
   /** The launched program's version, when its check or managed release names it. */
@@ -110,6 +116,7 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
+  resolveAgentCustomProviders?: () => unknown
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
@@ -205,6 +212,7 @@ export function acpStructuredLaunchPart(
       })
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
+    const selection = selectedOpenCodeCustomProvider(spec.agent, record.options?.model)
     const visuals = spec.skillRoots || visualsByInstructions(spec) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
@@ -213,13 +221,19 @@ export function acpStructuredLaunchPart(
     // PATH may have changed since chat creation.
     const launchVersion = await checkAcpLaunchVersion(
       spec,
-      { command, prefixArgs, cwd, env, chat: identity.sessionId },
+      { command, prefixArgs, cwd, env, ...(!selection ? { chat: identity.sessionId } : {}) },
       roots.length > 0,
       deps.probeVersion
     )
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld(spec.agent, launchVersion)
     }
+    const customProvider = applyOpenCodeCustomProvider(
+      selection,
+      deps.resolveAgentCustomProviders,
+      version ?? launchVersion.version,
+      env
+    )
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,
@@ -303,6 +317,7 @@ export function acpStructuredLaunchPart(
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
+        ...(customProvider ? { customProvider } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         resume: await resolveAcpLaunchResume({

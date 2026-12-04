@@ -13,6 +13,8 @@ import type { AgentSessionSlashCommand } from '../../../shared/agent-session/age
 
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { projectAcpCustomProviderModel } from './acp-custom-provider-model'
+import type { OpenCodeCustomProviderBinding } from '../../opencode/model-launch/opencode-custom-provider'
 import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing,
@@ -34,7 +36,10 @@ function isSelect(option: SessionConfigOption): option is SelectOption {
 }
 
 export class AcpStructuredOptions {
-  constructor(readonly dialect: AcpDialect = {}) {}
+  constructor(
+    readonly dialect: AcpDialect = {},
+    readonly customProvider?: OpenCodeCustomProviderBinding
+  ) {}
 
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
@@ -268,7 +273,7 @@ export class AcpStructuredOptions {
     'models' | 'current' | 'forkSupport' | 'fastModeSupport'
   > {
     const modelOption = this.select('model')
-    return buildAcpOptionsMenu({
+    const menu = buildAcpOptionsMenu({
       dialect: this.dialect,
       modelOption,
       effortOption: this.effortOption(),
@@ -277,6 +282,7 @@ export class AcpStructuredOptions {
       currentModel: this.currentModelValue(modelOption),
       forkSupport: this.forkSupport
     })
+    return projectAcpCustomProviderModel(menu, this.customProvider)
   }
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */

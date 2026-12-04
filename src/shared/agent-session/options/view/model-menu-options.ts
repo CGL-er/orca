@@ -9,6 +9,7 @@ import {
 } from '../structured-agent-session-options'
 import { structuredAgentSessionShownSnapshot } from './structured-agent-session-option-view'
 import { withoutUnprovenNewLaunchDefault } from '../model-catalog/host-model-catalog-snapshot-rules'
+import { isCustomProviderModelId } from '../codex-custom-provider'
 
 export type ModelMenuSurface = 'chat' | 'terminal' | 'textGeneration'
 export type ModelMenuInput = {
@@ -40,9 +41,11 @@ export function modelMenuOptions(
     observed?.origin !== 'unknown' && observed
       ? {
           ...observed,
-          models: observed.models.map((model) =>
-            input.surface === 'chat' ? model : { ...model, chatEfforts: undefined }
-          )
+          models: observed.models
+            .filter((model) => input.surface === 'chat' || !isCustomProviderModelId(model.id))
+            .map((model) =>
+              input.surface === 'chat' ? model : { ...model, chatEfforts: undefined }
+            )
         }
       : observed
   state = surfaced

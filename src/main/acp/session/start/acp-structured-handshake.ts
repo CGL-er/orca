@@ -1,3 +1,4 @@
+import { assertAcpCustomProviderModel } from '../../options/acp-custom-provider-model'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../../capabilities/acp-fork-support'
@@ -200,6 +201,10 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
+  assertAcpCustomProviderModel(options)
+  if (launch.customProvider) {
+    options.adoptLaunchModel(launch.customProvider.model)
+  }
   if (backend && resume?.lossKeys.some(({ reason }) => acpIsBackendReplacementReason(reason))) {
     options.replacedBackend = true
   }
@@ -302,6 +307,6 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    catalogListing: options.startListing()
+    ...(launch.customProvider ? {} : { catalogListing: options.startListing() })
   }
 }

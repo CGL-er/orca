@@ -20,7 +20,6 @@ import { dispatchPiRpcMessage } from './rpc-message-dispatch'
 import { piAcquireFailure } from './rpc-startup-outcome'
 import { openPiStart, watchPiStartExit, capturePiProcessIdentity } from './rpc-startup-open'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import { applyPiRpcSessionOption } from './options/rpc-options'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 
 export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
@@ -199,14 +198,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     )
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) => {
     const session = this.session(input.sessionId, input.fence)
-    return applyPiRpcSessionOption(
-      session.connection,
-      session.selected,
-      input.key,
-      input.value,
-      { signal: input.signal },
-      session.optionProof
-    )
+    return session.setOption(input.key, input.value, input.signal)
   }
   readOptions: NonNullable<StructuredAgentSessionAdapter['readOptions']> = async (input) =>
     this.session(input.sessionId, input.fence).readOptions()
